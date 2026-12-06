@@ -1,0 +1,10 @@
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { getOne } from '../api'
+const route=useRoute(),item=ref(null),error=ref(''),loading=ref(true)
+const endpoint=computed(()=>`/${route.params.type}/${route.params.slug}`)
+async function load(){loading.value=true;error.value='';try{item.value=await getOne(endpoint.value)}catch(e){error.value='This listing could not be found.'}finally{loading.value=false}}
+onMounted(load);watch(endpoint,load)
+</script>
+<template><main><div v-if="loading" class="loading detail-loading">Loading details…</div><section v-else-if="error" class="empty-state detail-loading">{{ error }} <RouterLink to="/tours">Browse journeys</RouterLink></section><template v-else-if="item"><section class="detail-hero" :style="{'--detail-image':`url('${item.featured_image || '/images/hotel-placeholder.svg'}')`}"><div class="eyebrow light">NYLE TRAVEL COLLECTION</div><h1>{{ item.name }}</h1><p>{{ item.destination_name || item.country || item.hotel_type }}</p></section><section class="section-wrap detail-content"><div><div class="eyebrow">THE EXPERIENCE</div><h2>{{ item.short_description || item.name }}</h2><p class="detail-description">{{ item.description || 'Speak with our travel specialists to learn more about this experience.' }}</p><div v-if="item.highlights?.length"><h3>Highlights</h3><ul><li v-for="v in item.highlights" :key="v">{{ v }}</li></ul></div><div v-if="item.amenities?.length"><h3>Amenities</h3><ul><li v-for="v in item.amenities" :key="v">{{ v }}</li></ul></div></div><aside class="detail-aside"><div class="eyebrow">START PLANNING</div><h3>{{ item.base_price || item.price_per_night ? `${item.price_currency || 'KES'} ${Number(item.base_price || item.price_per_night).toLocaleString()}` : 'Tailor-made pricing' }}</h3><p>Our team can help tailor this experience to your dates and preferences.</p><RouterLink to="/contact" class="button button-dark">Enquire now</RouterLink></aside></section></template></main></template>
