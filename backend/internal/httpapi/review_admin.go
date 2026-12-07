@@ -24,6 +24,7 @@ import (
 func registerReviewAdminRoutes(mux *http.ServeMux, a *API) {
 	mux.HandleFunc("GET /api/reviews/recent", a.getRecentReviews)
 	mux.HandleFunc("GET /api/reviews/tour/{tourId}", a.getTourReviews)
+	mux.HandleFunc("GET /api/reviews/hotel/{hotelId}", a.getHotelReviews)
 	mux.HandleFunc("GET /api/reviews/{id}", a.getReview)
 	mux.Handle("POST /api/reviews", a.requireRole(http.HandlerFunc(a.createReview), "user", "admin", "super_admin", "guide", "partner"))
 	mux.Handle("GET /api/reviews/user/me", a.requireRole(http.HandlerFunc(a.getMyReviews), "user", "admin", "super_admin", "guide", "partner"))
@@ -66,11 +67,19 @@ func registerReviewAdminRoutes(mux *http.ServeMux, a *API) {
 }
 
 func (a *API) getTourReviews(w http.ResponseWriter, r *http.Request) {
+	a.getCatalogReviews(w, r, "tour_package_id", r.PathValue("tourId"), reviewSelect)
+}
+
+func (a *API) getHotelReviews(w http.ResponseWriter, r *http.Request) {
+	a.getCatalogReviews(w, r, "hotel_id", r.PathValue("hotelId"), hotelReviewSelect)
+}
+
+func (a *API) getCatalogReviews(w http.ResponseWriter, r *http.Request, foreignKey, itemID, selectQuery string) {
 	if !a.requireDB(w) {
 		return
 	}
-	tourID := r.PathValue("tourId")
-	rating := r.URL.Query().Get("rating")
+	queryValues := r.URL.Query()
+	rating := queryValues.Get("rating")
 	if rating != "" {
 		n, err := strconv.Atoi(rating)
 		if err != nil || n < 1 || n > 5 {
@@ -78,18 +87,35 @@ func (a *API) getTourReviews(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	limit := boundedInt(r.URL.Query().Get("limit"), 20, 1, 100)
-	offset := boundedInt(r.URL.Query().Get("offset"), 0, 0, 1000000)
-	sortColumn := map[string]string{"created_at": "r.created_at", "rating": "r.rating", "helpful_count": "r.helpful_count"}[r.URL.Query().Get("sortBy")]
+	page, limit, offset := pageLimit(r, 20, 100)
+	if queryValues.Has("offset") {
+		offset = boundedInt(queryValues.Get("offset"), 0, 0, 1000000)
+		page = offset/limit + 1
+	}
+	sortValue := strings.ToLower(queryValues.Get("sort"))
+	sortBy := queryValues.Get("sortBy")
+	sortOrder := strings.ToLower(queryValues.Get("sortOrder"))
+	switch sortValue {
+	case "recent":
+		sortBy, sortOrder = "created_at", "desc"
+	case "highest":
+		sortBy, sortOrder = "rating", "desc"
+	case "lowest":
+		sortBy, sortOrder = "rating", "asc"
+	case "helpful":
+		sortBy, sortOrder = "helpful_count", "desc"
+	}
+	sortColumn := map[string]string{"created_at": "r.created_at", "rating": "r.rating", "helpful_count": "r.helpful_count"}[sortBy]
 	if sortColumn == "" {
 		sortColumn = "r.created_at"
 	}
 	order := "DESC"
-	if strings.EqualFold(r.URL.Query().Get("sortOrder"), "asc") {
+	if sortOrder == "asc" {
 		order = "ASC"
 	}
-	query := reviewSelect + ` WHERE r.tour_package_id=$1 AND r.status='approved'`
-	args := []any{tourID}
+	filter := fmt.Sprintf("r.%s=$1 AND r.status='approved'", foreignKey)
+	query := selectQuery + ` WHERE ` + filter
+	args := []any{itemID}
 	if rating != "" {
 		args = append(args, rating)
 		query += fmt.Sprintf(" AND r.rating=$%d", len(args))
@@ -101,21 +127,23 @@ func (a *API) getTourReviews(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	filterArgs := []any{tourID}
-	filter := "tour_package_id=$1 AND status='approved'"
+	countFilter := fmt.Sprintf("%s=$1 AND status='approved'", foreignKey)
+	filterArgs := []any{itemID}
 	if rating != "" {
 		filterArgs = append(filterArgs, rating)
-		filter += fmt.Sprintf(" AND rating=$%d", len(filterArgs))
+		countFilter += fmt.Sprintf(" AND rating=$%d", len(filterArgs))
 	}
-	total, err := a.countQuery(r, `SELECT COUNT(*) FROM reviews WHERE `+filter, filterArgs...)
+	total, err := a.countQuery(r, `SELECT COUNT(*) FROM reviews WHERE `+countFilter, filterArgs...)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	statsFilter := fmt.Sprintf("%s=$1 AND status='approved'", foreignKey)
 	stats, err := a.queryOneOrNoRows(r.Context(), `SELECT COUNT(*) AS total_reviews,COALESCE(AVG(rating),0) AS average_rating,
 		COUNT(*) FILTER (WHERE rating=5) AS five_star,COUNT(*) FILTER (WHERE rating=4) AS four_star,
 		COUNT(*) FILTER (WHERE rating=3) AS three_star,COUNT(*) FILTER (WHERE rating=2) AS two_star,
-		COUNT(*) FILTER (WHERE rating=1) AS one_star FROM reviews WHERE tour_package_id=$1 AND status='approved'`, tourID)
+		COUNT(*) FILTER (WHERE rating=1) AS one_star FROM reviews WHERE `+statsFilter,
+		itemID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -128,8 +156,11 @@ func (a *API) getTourReviews(w http.ResponseWriter, r *http.Request) {
 			percent = numeric(count) * 100 / statsTotal
 		}
 		stats[fmt.Sprintf("%s_star_percent", []string{"zero", "one", "two", "three", "four", "five"}[stars])] = percent
+		stats[fmt.Sprintf("%sStar", []string{"zero", "one", "two", "three", "four", "five"}[stars])] = count
+		stats[fmt.Sprintf("%sStarPercent", []string{"zero", "one", "two", "three", "four", "five"}[stars])] = percent
 	}
-	page := offset/limit + 1
+	stats["total"] = stats["total_reviews"]
+	stats["average"] = stats["average_rating"]
 	totalPages := int64(0)
 	if limit > 0 {
 		totalPages = (total + int64(limit) - 1) / int64(limit)
@@ -144,6 +175,10 @@ func (a *API) getTourReviews(w http.ResponseWriter, r *http.Request) {
 const reviewSelect = `SELECT r.*,u.first_name,u.last_name,u.profile_image,u.nationality,
 	tp.name AS tour_name,tp.slug AS tour_slug,tp.featured_image AS tour_image
 	FROM reviews r LEFT JOIN users u ON u.id=r.user_id LEFT JOIN tour_packages tp ON tp.id=r.tour_package_id`
+
+const hotelReviewSelect = `SELECT r.*,u.first_name,u.last_name,u.profile_image,u.nationality,
+	h.name AS hotel_name,h.slug AS hotel_slug,h.featured_image AS hotel_image
+	FROM reviews r LEFT JOIN users u ON u.id=r.user_id LEFT JOIN hotels h ON h.id=r.hotel_id`
 
 const reviewUploadLimit = 10 << 20
 

@@ -1,0 +1,1 @@
+<template><CatalogPage title="Explore destinations" type="destinations" endpoint="/destinations" description="Discover remarkable landscapes, vibrant cultures, and destinations that stay with you." /></template>

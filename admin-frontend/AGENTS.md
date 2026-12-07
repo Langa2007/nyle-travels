@@ -1,5 +1,6 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
+# Admin frontend
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
+This application uses Nuxt 4 and Vue. Keep API calls on the same-origin
+`/api/proxy` endpoint and configure its server-side target with
+`NUXT_GO_API_BASE` (a Go API URL ending in `/api`). The dev server defaults to
+port 3001; `NUXT_PORT` or `PORT` overrides it.

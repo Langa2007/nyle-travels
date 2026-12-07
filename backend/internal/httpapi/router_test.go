@@ -21,6 +21,7 @@ func TestRouterRegistersCatalogAndAuthRoutes(t *testing.T) {
 		{http.MethodGet, "/health", http.StatusOK},
 		{http.MethodGet, "/api/tours/featured", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/hotels/search?query=safari", http.StatusServiceUnavailable},
+		{http.MethodGet, "/api/reviews/hotel/test-hotel", http.StatusServiceUnavailable},
 		{http.MethodPost, "/api/auth/register", http.StatusServiceUnavailable},
 		{http.MethodPost, "/api/auth/google", http.StatusServiceUnavailable},
 		{http.MethodPost, "/api/tours", http.StatusServiceUnavailable},

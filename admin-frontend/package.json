@@ -1,31 +1,19 @@
 {
-  "name": "nyle-travels-frontend",
-  "version": "0.1.0",
+  "name": "nyle-travels-admin",
+  "version": "0.2.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev -p 3001",
-    "build": "next build",
-    "start": "next start -p 3001",
-    "lint": "eslint"
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "start": "nuxt start",
+    "test": "node --test"
   },
   "dependencies": {
-    "@headlessui/react": "^2.2.9",
-    "axios": "^1.13.6",
-    "chart.js": "^4.5.1",
-    "date-fns": "^4.1.0",
-    "framer-motion": "^12.38.0",
-    "next": "16.2.0",
-    "react": "19.2.4",
-    "react-chartjs-2": "^5.3.1",
-    "react-dom": "19.2.4",
-    "react-hot-toast": "^2.6.0",
-    "react-icons": "^5.6.0"
+    "nuxt": "4.7.1"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "babel-plugin-react-compiler": "1.0.0",
-    "eslint": "^9",
-    "eslint-config-next": "16.2.0",
-    "tailwindcss": "^4"
+    "@tailwindcss/vite": "^4.1.0",
+    "tailwindcss": "^4.1.0"
   }
 }
