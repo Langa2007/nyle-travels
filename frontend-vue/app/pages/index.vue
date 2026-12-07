@@ -13,46 +13,33 @@ const video = ref(null)
 const isPlaying = ref(false)
 const isMuted = ref(true)
 const showThumbnail = ref(true)
-const videoUrl = '/videos/showcase.mp4'
 let slideTimer
 const searchContainer = ref(null)
 
 const { data: tours } = await useAsyncData('home-tours', () => api('/tours/featured').then(payloadData))
 const { data: destinations } = await useAsyncData('home-destinations', () => api('/destinations/featured').then(payloadData))
 const { data: hotels } = await useAsyncData('home-hotels', () => api('/hotels/featured').then(payloadData))
+const { data: siteSettings } = await useAsyncData('home-site-settings', () => api('/settings').then(payloadData))
 
-const heroSlides = [
-  {
-    image: 'https://picsum.photos/seed/bj6tly/800/600',
-    title: 'Luxury Safari Experience',
-    subtitle: 'Witness the Great Migration',
-    description: 'Experience the untamed beauty of Africa in unparalleled luxury',
-  },
-  {
-    image: 'https://picsum.photos/seed/7dt4ou/800/600',
-    title: 'Pristine Beach Retreats',
-    subtitle: 'Indian Ocean Paradise',
-    description: 'Relax on white sandy beaches with world-class amenities',
-  },
-  {
-    image: 'https://picsum.photos/seed/f92ta9/800/600',
-    title: 'Mountain Majesty',
-    subtitle: 'Climb Kilimanjaro',
-    description: "Conquer Africa's highest peak in style",
-  },
-  {
-    image: 'https://picsum.photos/seed/7gup6o/800/600',
-    title: 'Cultural Immersion',
-    subtitle: 'Meet Local Tribes',
-    description: 'Discover the rich heritage and traditions of East Africa',
-  },
-  {
-    image: 'https://picsum.photos/seed/60xk0t/800/600',
-    title: 'Majestic Waterfalls',
-    subtitle: 'Victoria Falls & Beyond',
-    description: 'Witness the breathtaking power of nature firsthand',
-  },
-]
+function settingArray(key) {
+  const value = siteSettings.value?.[key]
+  return Array.isArray(value) ? value : []
+}
+
+function settingObject(key) {
+  const value = siteSettings.value?.[key]
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+}
+
+const heroSlides = computed(() => settingArray('hero_sections'))
+const safariList = computed(() => settingArray('featured_safaris'))
+const offers = computed(() => settingArray('exclusive_offers_sections'))
+const testimonials = computed(() => settingArray('testimonials_section'))
+const blogPosts = computed(() => settingArray('blog_posts_sections'))
+const partners = computed(() => settingArray('partners_section'))
+const whyChooseUs = computed(() => settingArray('why_choose_us_section'))
+const videoSection = computed(() => settingObject('showcase_video_section'))
+const videoUrl = computed(() => videoSection.value.url || '')
 
 const stats = [
   { value: '10,000+', label: 'Happy Travelers', icon: 'users', color: 'from-blue-500 to-cyan-500' },
@@ -78,209 +65,14 @@ const tripBenefits = [
     text: 'Every payment is recorded against the trip fund before supplier payouts or Nyle commission are released.',
   },
 ]
-const whyChooseUs = [
-  {
-    title: 'Safety First',
-    description: 'Your safety is our top priority with 24/7 support and emergency protocols.',
-    color: 'from-blue-500 to-cyan-500',
-  },
-  {
-    title: 'Luxury Experiences',
-    description: 'Hand-picked premium accommodations and exclusive experiences.',
-    color: 'from-yellow-500 to-orange-500',
-  },
-  {
-    title: 'Expert Guides',
-    description: 'Knowledgeable local guides with years of experience.',
-    color: 'from-green-500 to-emerald-500',
-  },
-  {
-    title: '24/7 Concierge',
-    description: 'Round-the-clock personal assistance throughout your journey.',
-    color: 'from-purple-500 to-pink-500',
-  },
-]
-const defaultDestinations = [
-  {
-    name: 'Maasai Mara',
-    country: 'Kenya',
-    slug: 'maasai-mara',
-    image: 'https://picsum.photos/seed/dest1/800/600',
-    description: "Witness the Great Migration and the Big Five in Africa's most famous reserve.",
-    tours: 24,
-    hotels: 18,
-    rating: 4.9,
-  },
-  {
-    name: 'Diani Beach',
-    country: 'Kenya',
-    slug: 'diani-beach',
-    image: 'https://picsum.photos/seed/dest2/800/600',
-    description: 'Pristine white sands and crystal-clear waters of the Indian Ocean.',
-    tours: 15,
-    hotels: 32,
-    rating: 4.8,
-  },
-  {
-    name: 'Amboseli',
-    country: 'Kenya',
-    slug: 'amboseli',
-    image: 'https://picsum.photos/seed/dest3/800/600',
-    description: 'Iconic views of Mount Kilimanjaro and large elephant herds.',
-    tours: 18,
-    hotels: 12,
-    rating: 4.7,
-  },
-  {
-    name: 'Tsavo',
-    country: 'Kenya',
-    slug: 'tsavo',
-    image: 'https://picsum.photos/seed/dest4/800/600',
-    description: "Kenya's largest national park with diverse landscapes and wildlife.",
-    tours: 20,
-    hotels: 15,
-    rating: 4.6,
-  },
-  {
-    name: 'Lake Nakuru',
-    country: 'Kenya',
-    slug: 'lake-nakuru',
-    image: 'https://picsum.photos/seed/dest5/800/600',
-    description: 'Famous for flamingos and rhino sanctuary.',
-    tours: 12,
-    hotels: 8,
-    rating: 4.5,
-  },
-  {
-    name: 'Samburu',
-    country: 'Kenya',
-    slug: 'samburu',
-    image: 'https://picsum.photos/seed/dest6/800/600',
-    description: 'Unique wildlife species and rich Samburu culture.',
-    tours: 14,
-    hotels: 10,
-    rating: 4.7,
-  },
-]
-const offers = [
-  {
-    id: 1,
-    title: 'Early Bird Safari',
-    description: 'Book 6 months in advance and save big on luxury safaris',
-    discount: 20,
-    code: 'EARLYBIRD20',
-    validUntil: '2024-06-30',
-    type: 'Early Bird',
-    image: 'https://picsum.photos/seed/dnanf/800/600',
-  },
-  {
-    id: 2,
-    title: 'Honeymoon Paradise',
-    description: 'Special romance package with spa treatments and champagne',
-    discount: 15,
-    code: 'HONEYMOON15',
-    validUntil: '2024-12-31',
-    type: 'Romance',
-    image: 'https://picsum.photos/seed/qii2pf/800/600',
-  },
-  {
-    id: 3,
-    title: 'Family Adventure',
-    description: 'Kids stay and eat free on selected family tours',
-    discount: 25,
-    code: 'FAMILY25',
-    validUntil: '2024-08-31',
-    type: 'Family',
-    image: 'https://picsum.photos/seed/o4lgl9/800/600',
-  },
-]
-const testimonials = [
-  {
-    name: 'Sarah Johnson',
-    location: 'United Kingdom',
-    tour: 'Great Migration Safari',
-    text: 'Absolutely incredible experience! The team at Nyle Travel curated the perfect safari for us. From the luxury accommodations to the expert guides, every detail was perfect. Seeing the wildebeest migration was a dream come true.',
-    date: 'March 2024',
-  },
-  {
-    name: 'Michael Chen',
-    location: 'Singapore',
-    tour: 'Luxury Beach Retreat',
-    text: 'The beach villa in Diani was paradise on earth. The attention to detail and personalized service made our honeymoon unforgettable. Already planning our next trip with Nyle!',
-    date: 'February 2024',
-  },
-  {
-    name: 'Emma Williams',
-    location: 'Australia',
-    tour: 'Kilimanjaro Climb',
-    text: "Conquering Kilimanjaro was challenging but the support from Nyle's team was outstanding. The guides were professional, the equipment was top-notch, and the celebration at the summit was magical.",
-    date: 'January 2024',
-  },
-]
-const blogPosts = [
-  {
-    title: 'Ultimate Guide to the Great Migration',
-    excerpt: "Everything you need to know about witnessing one of nature's greatest spectacles.",
-    image: 'https://picsum.photos/seed/xbuiz9/800/600',
-    author: 'Faith Njeri',
-    date: 'March 15, 2024',
-    category: 'Safari Guide',
-    slug: 'great-migration-guide',
-  },
-  {
-    title: 'Top 10 Luxury Beach Resorts in Diani',
-    excerpt: "Discover the most exclusive beachfront properties along Kenya's coast.",
-    image: 'https://picsum.photos/seed/qsmzqu/800/600',
-    author: 'David Otieno',
-    date: 'March 10, 2024',
-    category: 'Hotels',
-    slug: 'luxury-diani-resorts',
-  },
-  {
-    title: 'Photography Tips for Safari',
-    excerpt: 'Expert advice on capturing stunning wildlife photos during your safari.',
-    image: 'https://picsum.photos/seed/3vr8iq/800/600',
-    author: 'Thomas Wright',
-    date: 'March 5, 2024',
-    category: 'Photography',
-    slug: 'safari-photography-tips',
-  },
-  {
-    title: 'Sustainable Luxury Travel in Africa',
-    excerpt: "How we're preserving nature while providing unforgettable experiences.",
-    image: 'https://picsum.photos/seed/ack89b/800/600',
-    author: 'Mwangi Kamau',
-    date: 'February 28, 2024',
-    category: 'Sustainability',
-    slug: 'sustainable-luxury-travel',
-  },
-]
-const instagramImages = [
-  'https://picsum.photos/seed/efr52f/800/600',
-  'https://picsum.photos/seed/syv2td/800/600',
-  'https://picsum.photos/seed/xvue2/800/600',
-  'https://picsum.photos/seed/30nl4f/800/600',
-  'https://picsum.photos/seed/5pjwia/800/600',
-  'https://picsum.photos/seed/22q29q/800/600',
-]
-const partners = [
-  { name: 'Kenya Airways', logo: '/brands/kenya-airways.svg' },
-  { name: 'KWS', logo: '/brands/kws.svg' },
-  { name: 'Jambojet', logo: '/brands/jambojet.svg' },
-  { name: 'Sarova Hotels', logo: 'https://www.sarovahotels.com/assets/images/logo.png' },
-  { name: 'Serena Hotels', logo: '/brands/serena-hotels.svg' },
-  { name: 'Safarilink', logo: '/brands/safarilink.svg' },
-  { name: 'IATA', logo: '/brands/iata-svgrepo-com.svg' },
-]
-
 const tourList = computed(() => Array.isArray(tours.value) ? tours.value : [])
-const destinationList = computed(() =>
-  Array.isArray(destinations.value) && destinations.value.length
-    ? destinations.value.slice(0, 6)
-    : defaultDestinations,
-)
+const destinationList = computed(() => Array.isArray(destinations.value) ? destinations.value.slice(0, 6) : [])
 const hotelList = computed(() => Array.isArray(hotels.value) ? hotels.value : [])
-const currentHero = computed(() => heroSlides[currentSlide.value])
+const socialImages = computed(() => destinationList.value
+  .filter((destination) => destination.featured_image || destination.image)
+  .slice(0, 6))
+const promoImage = computed(() => socialImages.value[0]?.featured_image || socialImages.value[0]?.image || '')
+const currentHero = computed(() => heroSlides.value[currentSlide.value] || null)
 const searchableItems = computed(() => [
   ...destinationList.value.map((destination) => ({
     id: `dest-${destination.id || destination.slug}`,
@@ -386,9 +178,11 @@ function search() {
 }
 
 onMounted(() => {
-  slideTimer = window.setInterval(() => {
-    currentSlide.value = (currentSlide.value + 1) % heroSlides.length
-  }, 30000)
+  if (heroSlides.value.length > 1) {
+    slideTimer = window.setInterval(() => {
+      currentSlide.value = (currentSlide.value + 1) % heroSlides.value.length
+    }, 30000)
+  }
   document.addEventListener('click', closeSearchDropdown)
 })
 
@@ -406,14 +200,15 @@ onBeforeUnmount(() => {
   <main class="overflow-hidden">
     <section class="relative z-10 flex min-h-screen items-center justify-center bg-gray-900 text-center text-white">
       <img
+        v-if="currentHero?.image"
         :key="currentHero.image"
         :src="currentHero.image"
-        :alt="currentHero.title"
+        :alt="currentHero.title || ''"
         class="absolute inset-0 h-full w-full object-cover transition-opacity duration-1000"
       >
       <div class="absolute inset-0 bg-gradient-to-b from-black/60 via-black/35 to-black/65" />
       <div class="relative z-10 mx-auto w-full max-w-5xl px-4 pb-20 pt-32">
-        <div class="mx-auto max-w-4xl">
+        <div v-if="currentHero" class="mx-auto max-w-4xl">
           <span class="mb-6 inline-block rounded-full border border-white/30 px-4 py-2 text-sm backdrop-blur-sm">
             {{ currentHero.subtitle }}
           </span>
@@ -508,7 +303,7 @@ onBeforeUnmount(() => {
           <p v-if="searchError" role="alert" class="mt-3 text-sm text-white">{{ searchError }}</p>
         </form>
 
-        <div class="mt-8 flex justify-center gap-2">
+        <div v-if="heroSlides.length > 1" class="mt-8 flex justify-center gap-2">
           <button
             v-for="(slide, index) in heroSlides"
             :key="slide.title"
@@ -648,25 +443,23 @@ onBeforeUnmount(() => {
             Discover our most exclusive safari experiences, meticulously crafted for discerning travelers.
           </p>
         </div>
-        <CatalogCards :items="tourList" type="safaris" />
+        <CatalogCards :items="safariList" type="safaris" />
       </div>
     </section>
 
     <section class="relative flex min-h-[80vh] items-center justify-center overflow-hidden bg-black text-center text-white">
-      <img v-if="showThumbnail" src="https://picsum.photos/seed/33oywj/800/600" alt="Video Thumbnail" class="absolute inset-0 h-full w-full object-cover opacity-80">
-      <video v-else ref="video" class="absolute inset-0 h-full w-full object-cover" loop :muted="isMuted" playsinline @play="isPlaying = true" @pause="isPlaying = false">
+      <img v-if="showThumbnail && videoSection.thumbnail" :src="videoSection.thumbnail" alt="Video Thumbnail" class="absolute inset-0 h-full w-full object-cover opacity-80">
+      <video v-else-if="videoUrl" ref="video" class="absolute inset-0 h-full w-full object-cover" loop :muted="isMuted" playsinline @play="isPlaying = true" @pause="isPlaying = false">
         <source :src="videoUrl" type="video/mp4">
       </video>
       <div class="absolute inset-0 bg-gradient-to-r from-black/70 via-black/50 to-black/70" />
       <div class="relative mx-auto max-w-4xl px-4 py-20">
         <span class="mb-6 inline-block rounded-full border border-white/30 px-4 py-2 text-sm backdrop-blur-sm">Experience the Magic</span>
-        <h2 class="mb-6 font-serif text-5xl font-bold drop-shadow-lg md:text-7xl">
-          Discover Your <span class="text-primary-400">African</span> Dream
-        </h2>
-        <p class="mx-auto mb-10 max-w-2xl text-xl text-gray-300 drop-shadow-md">
-          Watch our story and see why discerning travelers choose Nyle for unforgettable African adventures.
+        <h2 v-if="videoSection.title" class="mb-6 font-serif text-5xl font-bold drop-shadow-lg md:text-7xl">{{ videoSection.title }}</h2>
+        <p v-if="videoSection.description" class="mx-auto mb-10 max-w-2xl text-xl text-gray-300 drop-shadow-md">
+          {{ videoSection.description }}
         </p>
-        <div class="flex items-center justify-center gap-4">
+        <div v-if="videoUrl" class="flex items-center justify-center gap-4">
           <button type="button" class="flex h-20 w-20 items-center justify-center rounded-full bg-primary-600 text-white transition hover:bg-primary-700" :aria-label="isPlaying ? 'Pause' : 'Play'" @click="toggleVideo">
             <svg v-if="!isPlaying" class="ml-1 h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5-12-7.5Z" /></svg>
             <svg v-else class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
@@ -676,13 +469,14 @@ onBeforeUnmount(() => {
             <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </button>
         </div>
-        <div class="mx-auto flex max-w-lg justify-around">
-          <div><div class="text-3xl font-bold text-primary-400">10K+</div><div class="text-sm text-gray-300">Happy Travelers</div></div>
-          <div><div class="text-3xl font-bold text-primary-400">150+</div><div class="text-sm text-gray-300">Destinations</div></div>
-          <div><div class="text-3xl font-bold text-primary-400">4.9</div><div class="text-sm text-gray-300">Rating</div></div>
+        <div v-if="videoSection.stats?.length" class="mx-auto flex max-w-lg justify-around">
+          <div v-for="stat in videoSection.stats" :key="stat.label">
+            <div class="text-3xl font-bold text-primary-400">{{ stat.value }}</div>
+            <div class="text-sm text-gray-300">{{ stat.label }}</div>
+          </div>
         </div>
       </div>
-      <button type="button" class="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary-600 text-white transition hover:bg-primary-700" aria-label="Play">
+      <button v-if="videoUrl" type="button" class="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary-600 text-white transition hover:bg-primary-700" aria-label="Play" @click="toggleVideo">
         <svg class="ml-1 h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5-12-7.5Z" /></svg>
       </button>
     </section>
@@ -705,7 +499,7 @@ onBeforeUnmount(() => {
             :to="`/destinations#${destination.slug}`"
             class="group relative h-80 overflow-hidden rounded-3xl"
           >
-            <img :src="destination.image || destination.featured_image || 'https://picsum.photos/seed/dest1/800/600'" :alt="destination.name" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
+            <img v-if="destination.featured_image || destination.image" :src="destination.featured_image || destination.image" :alt="destination.name" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
             <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
             <div class="absolute bottom-0 left-0 right-0 p-6 text-white">
               <div class="mb-2 text-sm">{{ destination.country || 'Kenya' }}</div>
@@ -784,7 +578,7 @@ onBeforeUnmount(() => {
     <section class="relative overflow-hidden bg-gradient-to-b from-white via-primary-50/60 to-white py-20">
       <div class="container mx-auto grid items-center gap-10 px-4 lg:grid-cols-2">
         <div class="relative min-h-[360px] overflow-hidden rounded-[2rem] shadow-2xl lg:min-h-[500px]">
-          <img src="https://images.unsplash.com/photo-1516426122078-c23e76319801?auto=format&fit=crop&w=1400&q=85" alt="Luxury safari vehicle crossing golden African plains" class="absolute inset-0 h-full w-full object-cover">
+          <img v-if="promoImage" :src="promoImage" alt="Luxury safari vehicle crossing golden African plains" class="absolute inset-0 h-full w-full object-cover">
           <div class="absolute inset-0 bg-gradient-to-t from-primary-950/90 via-secondary-900/35 to-transparent" />
           <div class="absolute bottom-0 p-8 text-white">
             <p class="mb-3 text-xs font-semibold uppercase tracking-[0.28em] text-primary-200">Bespoke Travel Desk</p>
@@ -846,7 +640,7 @@ onBeforeUnmount(() => {
           <NuxtLink v-for="post in blogPosts" :key="post.slug" :to="`/blog/${post.slug}`" class="group overflow-hidden rounded-3xl bg-white shadow-lg transition hover:shadow-2xl">
             <div class="grid md:grid-cols-5">
               <div class="relative h-48 overflow-hidden md:col-span-2 md:h-full">
-                <img :src="post.image" :alt="post.title" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
+                <img v-if="post.image" :src="post.image" :alt="post.title" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
                 <span class="absolute left-4 top-4 rounded-full bg-primary-600 px-3 py-1 text-xs font-semibold text-white">{{ post.category }}</span>
               </div>
               <div class="p-6 md:col-span-3">
@@ -874,8 +668,8 @@ onBeforeUnmount(() => {
           <p class="text-lg text-gray-600">Get inspired by our daily adventures and tag us in your photos for a chance to be featured.</p>
         </div>
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-          <a v-for="(image, index) in instagramImages" :key="image" href="https://instagram.com/nyle_travel" target="_blank" rel="noopener noreferrer" class="group relative aspect-square overflow-hidden rounded-2xl">
-            <img :src="image" :alt="[
+          <a v-for="(destination, index) in socialImages" :key="destination.id || destination.slug" href="https://instagram.com/nyle_travel" target="_blank" rel="noopener noreferrer" class="group relative aspect-square overflow-hidden rounded-2xl">
+            <img :src="destination.featured_image || destination.image" :alt="[
               'Sunset views in Maasai Mara',
               'Luxury tented camp under the stars',
               'Pristine beaches of Diani',
@@ -899,14 +693,14 @@ onBeforeUnmount(() => {
         <h3 class="mb-10 text-center text-sm font-semibold uppercase tracking-wider text-gray-500">Trusted by Leading Brands</h3>
         <div class="flex flex-wrap items-center justify-center gap-x-12 gap-y-8">
           <div v-for="partner in partners" :key="partner.name" class="flex h-20 w-40 items-center justify-center">
-            <img :src="partner.logo" :alt="partner.name" class="h-10 w-auto object-contain">
+            <img v-if="partner.logo" :src="partner.logo" :alt="partner.name" class="h-10 w-auto object-contain">
           </div>
         </div>
       </div>
     </section>
 
     <section class="relative overflow-hidden py-24">
-      <img src="https://picsum.photos/seed/sezh9d/800/600" alt="Explore Abroad Background" class="absolute inset-0 h-full w-full object-cover">
+      <img v-if="promoImage" :src="promoImage" alt="Explore Abroad Background" class="absolute inset-0 h-full w-full object-cover">
       <div class="absolute inset-0 bg-gradient-to-r from-gray-900/95 to-gray-900/80" />
       <div class="relative mx-auto max-w-4xl px-4 text-center">
         <span class="mb-8 inline-flex rounded-2xl border border-primary-500/30 bg-primary-600/20 p-4 text-3xl text-primary-400" aria-hidden="true">◎</span>
