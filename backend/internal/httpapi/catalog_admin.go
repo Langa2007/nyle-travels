@@ -22,6 +22,7 @@ import (
 )
 
 const catalogUploadLimit = 25 << 20
+const cloudinaryResourceLimit = 50 << 20
 
 var catalogFields = map[string]map[string]string{
 	"tour_packages": {
@@ -58,7 +59,7 @@ var catalogFields = map[string]map[string]string{
 
 func registerCatalogAdminRoutes(mux *http.ServeMux, a *API) {
 	admin := func(h http.HandlerFunc) http.Handler {
-		return a.requireRole(h, "admin", "super_admin")
+		return a.requireRole(h, "admin")
 	}
 
 	mux.Handle("GET /api/tours/admin/stats", admin(a.adminTourStats))
@@ -156,6 +157,9 @@ func (a *API) adminGetTour(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminCreateTour(w http.ResponseWriter, r *http.Request) {
 	data, _, ok := a.catalogRequest(w, r, "tour_packages", "")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok {
 		return
 	}
@@ -164,6 +168,9 @@ func (a *API) adminCreateTour(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminUpdateTour(w http.ResponseWriter, r *http.Request) {
 	data, _, ok := a.catalogRequest(w, r, "tour_packages", "")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok {
 		return
 	}
@@ -350,6 +357,9 @@ func (a *API) adminDeleteAvailability(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminCreateDestination(w http.ResponseWriter, r *http.Request) {
 	data, uploads, ok := a.catalogRequest(w, r, "destinations", "nyle-travel/destinations")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok || !a.applyCatalogImages(w, r, data, uploads, "nyle-travel/destinations") {
 		return
 	}
@@ -358,6 +368,9 @@ func (a *API) adminCreateDestination(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminUpdateDestination(w http.ResponseWriter, r *http.Request) {
 	data, uploads, ok := a.catalogRequest(w, r, "destinations", "nyle-travel/destinations")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok || !a.applyCatalogImages(w, r, data, uploads, "nyle-travel/destinations") {
 		return
 	}
@@ -402,6 +415,9 @@ func (a *API) adminHotelStats(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminCreateHotel(w http.ResponseWriter, r *http.Request) {
 	data, uploads, ok := a.catalogRequest(w, r, "hotels", "nyle-travel/hotels")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok {
 		return
 	}
@@ -427,6 +443,9 @@ func (a *API) adminCreateHotel(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminUpdateHotel(w http.ResponseWriter, r *http.Request) {
 	data, uploads, ok := a.catalogRequest(w, r, "hotels", "nyle-travel/hotels")
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	if !ok || !a.applyCatalogImages(w, r, data, uploads, "nyle-travel/hotels") {
 		return
 	}
@@ -539,7 +558,7 @@ func (a *API) catalogRequest(w http.ResponseWriter, r *http.Request, table, fold
 	if !a.requireDB(w) {
 		return nil, nil, false
 	}
-	data, uploads, ok := readCatalogRequest(w, r, catalogFields[table])
+	data, uploads, ok := readCatalogRequest(w, r, catalogFields[table], folder != "")
 	return data, uploads, ok
 }
 
@@ -666,16 +685,16 @@ func uploadCatalogImage(ctx context.Context, file *multipart.FileHeader, folder 
 func uploadCloudinaryResource(ctx context.Context, file *multipart.FileHeader, folder, resourceType string) (string, error) {
 	cloud, key, secret := os.Getenv("CLOUDINARY_CLOUD_NAME"), os.Getenv("CLOUDINARY_API_KEY"), os.Getenv("CLOUDINARY_API_SECRET")
 	if cloud == "" || key == "" || secret == "" {
-		return "", errors.New("Cloudinary image upload is not configured")
+		return "", errors.New("Cloudinary upload is not configured")
 	}
 	source, err := file.Open()
 	if err != nil {
-		return "", fmt.Errorf("Cloudinary image upload failed: %w", err)
+		return "", fmt.Errorf("Cloudinary upload failed: %w", err)
 	}
 	defer source.Close()
-	content, err := io.ReadAll(io.LimitReader(source, catalogUploadLimit+1))
-	if err != nil || len(content) > catalogUploadLimit {
-		return "", errors.New("Cloudinary image upload failed: image is too large or unreadable")
+	content, err := io.ReadAll(io.LimitReader(source, cloudinaryResourceLimit+1))
+	if err != nil || len(content) > cloudinaryResourceLimit {
+		return "", errors.New("Cloudinary upload failed: file is too large or unreadable")
 	}
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	params := url.Values{"folder": {folder}, "timestamp": {timestamp}}
@@ -713,7 +732,7 @@ func uploadCloudinaryResource(ctx context.Context, file *multipart.FileHeader, f
 	client := &http.Client{Timeout: 30 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
-		return "", fmt.Errorf("Cloudinary image upload provider error: %w", err)
+		return "", fmt.Errorf("Cloudinary upload provider error: %w", err)
 	}
 	defer response.Body.Close()
 	var result struct {
@@ -723,13 +742,13 @@ func uploadCloudinaryResource(ctx context.Context, file *multipart.FileHeader, f
 		} `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result); err != nil {
-		return "", fmt.Errorf("Cloudinary image upload provider error: HTTP %d", response.StatusCode)
+		return "", fmt.Errorf("Cloudinary upload provider error: HTTP %d", response.StatusCode)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 || result.SecureURL == "" {
 		if result.Error.Message != "" {
-			return "", fmt.Errorf("Cloudinary image upload provider error: %s", result.Error.Message)
+			return "", fmt.Errorf("Cloudinary upload provider error: %s", result.Error.Message)
 		}
-		return "", fmt.Errorf("Cloudinary image upload provider error: HTTP %d", response.StatusCode)
+		return "", fmt.Errorf("Cloudinary upload provider error: HTTP %d", response.StatusCode)
 	}
 	return result.SecureURL, nil
 }
@@ -802,7 +821,7 @@ func catalogValuePresent(value any) bool {
 	return true
 }
 
-func readCatalogRequest(w http.ResponseWriter, r *http.Request, allowed map[string]string) (map[string]any, map[string][]*multipart.FileHeader, bool) {
+func readCatalogRequest(w http.ResponseWriter, r *http.Request, allowed map[string]string, allowUploads bool) (map[string]any, map[string][]*multipart.FileHeader, bool) {
 	data := make(map[string]any)
 	uploads := make(map[string][]*multipart.FileHeader)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -812,16 +831,36 @@ func readCatalogRequest(w http.ResponseWriter, r *http.Request, allowed map[stri
 			return nil, nil, false
 		}
 		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
 			for field, values := range r.MultipartForm.Value {
 				if _, ok := allowed[field]; ok && len(values) > 0 {
 					data[field] = decodeCatalogValue(values[len(values)-1], allowed[field])
 				}
 			}
 			for name, files := range r.MultipartForm.File {
-				if name == "featured_image" || name == "gallery_images" {
-					uploads[name] = files
+				if len(files) == 0 {
+					continue
 				}
+				if !allowUploads || (name != "featured_image" && name != "gallery_images") {
+					write(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Unexpected file field"})
+					return nil, nil, false
+				}
+				maxCount := 20
+				if name == "featured_image" {
+					maxCount = 1
+				}
+				if len(files) > maxCount {
+					write(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Too many uploaded files"})
+					return nil, nil, false
+				}
+				maxFileSize := boundedInt(os.Getenv("MAX_FILE_SIZE"), 10<<20, 1, cloudinaryResourceLimit)
+				allowedTypes := strings.Split(envValue("ALLOWED_FILE_TYPES", "image/jpeg,image/png,image/webp,image/svg+xml,image/gif"), ",")
+				for _, file := range files {
+					if file.Size > int64(maxFileSize) || !containsTrimmed(allowedTypes, file.Header.Get("Content-Type")) {
+						write(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Unsupported or oversized image"})
+						return nil, nil, false
+					}
+				}
+				uploads[name] = files
 			}
 		}
 		return data, uploads, true

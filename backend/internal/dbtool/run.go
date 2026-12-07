@@ -78,7 +78,7 @@ Usage:
 Commands:
   setup                               Apply scripts/schema.sql, Go runtime parity schema, and indexes
   migrate [status|init|seed|reset]    Migration helper; default is status
-  seed [destinations|tours|safaris|settings]
+  seed [destinations|tours|safaris|settings [--file JSON]]
   check [destinations|settings|tables|video|prisma]
   restore [destinations|tables|hotels-schema|hotels-data]
   maintenance [alter-tour-type|settings-table|subscribers-table|tour-packages-table|secure|security-test|fix-images|replace-settings-images]

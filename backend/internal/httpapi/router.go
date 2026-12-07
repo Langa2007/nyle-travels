@@ -46,9 +46,9 @@ func New(db *pgxpool.Pool, allowed []string) http.Handler {
 	mux.HandleFunc("GET /api/settings", a.settings)
 	mux.HandleFunc("GET /api/settings/{section}", a.settingSection)
 	mux.HandleFunc("POST /api/contact", a.contact)
-	mux.HandleFunc("POST /api/contact/", a.contact)
+	mux.HandleFunc("POST /api/contact/{$}", a.contact)
 	mux.HandleFunc("POST /api/contacts", a.contact)
-	mux.HandleFunc("POST /api/contacts/", a.contact)
+	mux.HandleFunc("POST /api/contacts/{$}", a.contact)
 	mux.HandleFunc("/", a.notFound)
 	return a.logRequests(a.recoverPanics(a.securityHeaders(a.cors(a.rateLimit(mux)))))
 }

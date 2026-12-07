@@ -12,8 +12,8 @@ import (
 func registerNewsletterRoutes(mux *http.ServeMux, a *API) {
 	mux.HandleFunc("POST /api/newsletter/subscribe", a.subscribeNewsletter)
 	mux.HandleFunc("GET /api/newsletter/unsubscribe", a.unsubscribeNewsletter)
-	mux.Handle("GET /api/newsletter/admin/subscribers", a.requireRole(http.HandlerFunc(a.getSubscribers), "admin"))
-	mux.Handle("DELETE /api/newsletter/admin/subscribers/{id}", a.requireRole(http.HandlerFunc(a.deleteSubscriber), "admin"))
+	mux.Handle("GET /api/newsletter/admin/subscribers", a.requireRole(http.HandlerFunc(a.getSubscribers), "admin", "super_admin"))
+	mux.Handle("DELETE /api/newsletter/admin/subscribers/{id}", a.requireRole(http.HandlerFunc(a.deleteSubscriber), "admin", "super_admin"))
 }
 
 func (a *API) subscribeNewsletter(w http.ResponseWriter, r *http.Request) {

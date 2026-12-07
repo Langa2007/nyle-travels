@@ -23,6 +23,7 @@ func TestRouterRegistersCatalogAndAuthRoutes(t *testing.T) {
 		{http.MethodPost, "/api/tours", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/admin/payments", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/admin/travel-funds", http.StatusServiceUnavailable},
+		{http.MethodPost, "/api/contact/not-a-route", http.StatusNotFound},
 		{http.MethodGet, "/not-a-route", http.StatusNotFound},
 	}
 	for _, test := range tests {
@@ -39,6 +40,23 @@ func TestRouterRegistersCatalogAndAuthRoutes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestContactRateLimitAppliesToTrailingSlashRoute(t *testing.T) {
+	t.Setenv("CONTACT_RATE_LIMIT_MAX", "1")
+	handler := New(nil, nil)
+
+	for _, path := range []string{"/api/contact", "/api/contact/"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
+		want := http.StatusServiceUnavailable
+		if path == "/api/contact/" {
+			want = http.StatusTooManyRequests
+		}
+		if response.Code != want {
+			t.Fatalf("POST %s = %d, want %d; body: %s", path, response.Code, want, response.Body.String())
+		}
 	}
 }
 

@@ -727,7 +727,7 @@ func (a *API) getAdminPayments(w http.ResponseWriter, r *http.Request) {
 	if search := strings.TrimSpace(query.Get("search")); search != "" {
 		args = append(args, "%"+search+"%")
 		where = append(where, fmt.Sprintf(
-			"(p.reference_number ILIKE $%d OR u.email ILIKE $%d OR b.booking_number ILIKE $%d)",
+			"(p.payment_number ILIKE $%d OR u.email ILIKE $%d OR b.booking_number ILIKE $%d)",
 			len(args), len(args), len(args)))
 	}
 	whereSQL := strings.Join(where, " AND ")

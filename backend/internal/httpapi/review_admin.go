@@ -6,10 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/Langa2007/nyle-travels/backend/internal/settingsdefaults"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -141,6 +145,8 @@ const reviewSelect = `SELECT r.*,u.first_name,u.last_name,u.profile_image,u.nati
 	tp.name AS tour_name,tp.slug AS tour_slug,tp.featured_image AS tour_image
 	FROM reviews r LEFT JOIN users u ON u.id=r.user_id LEFT JOIN tour_packages tp ON tp.id=r.tour_package_id`
 
+const reviewUploadLimit = 10 << 20
+
 func (a *API) getReview(w http.ResponseWriter, r *http.Request) {
 	if !a.requireDB(w) {
 		return
@@ -172,9 +178,12 @@ func (a *API) getRecentReviews(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createReview(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
-	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-		write(w, http.StatusServiceUnavailable, configError("Review image upload"))
+	fields, files, ok := readReviewPayload(w, r)
+	if !ok {
 		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
 	}
 	var in struct {
 		TourPackageID string          `json:"tour_package_id"`
@@ -184,17 +193,30 @@ func (a *API) createReview(w http.ResponseWriter, r *http.Request) {
 		ReviewText    string          `json:"review_text"`
 		Pros          json.RawMessage `json:"pros"`
 		Cons          json.RawMessage `json:"cons"`
-		Images        []string        `json:"images"`
 	}
-	if !decodeBody(w, r, &in) {
+	raw, err := json.Marshal(fields)
+	if err != nil || json.Unmarshal(raw, &in) != nil {
+		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid review body"})
 		return
 	}
 	if in.Rating < 1 || in.Rating > 5 || strings.TrimSpace(in.ReviewText) == "" {
 		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "A review and rating between 1 and 5 are required"})
 		return
 	}
-	if len(in.Images) > 0 {
-		write(w, http.StatusServiceUnavailable, configError("Review image upload"))
+	if in.TourPackageID != "" {
+		existing, err := a.queryOneOrNoRows(r.Context(), `SELECT id FROM reviews WHERE user_id=$1 AND tour_package_id=$2`,
+			user.ID, in.TourPackageID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			fail(w, err)
+			return
+		}
+		if existing != nil {
+			write(w, http.StatusConflict, map[string]any{"status": "fail", "message": "You have already reviewed this tour"})
+			return
+		}
+	}
+	images, ok := uploadReviewImages(w, r, files)
+	if !ok {
 		return
 	}
 	if in.BookingID != "" {
@@ -220,13 +242,13 @@ func (a *API) createReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var reviewID string
-	err := a.db.QueryRow(r.Context(), `INSERT INTO reviews
+	err = a.db.QueryRow(r.Context(), `INSERT INTO reviews
 		(user_id,tour_package_id,booking_id,rating,title,review_text,pros,cons,images,verified_purchase)
-		VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8,'{}',
+		VALUES($1,$2,$3,$4,NULLIF($5,''),$6,$7,$8,$9,
 			CASE WHEN $2 IS NOT NULL THEN EXISTS(SELECT 1 FROM bookings WHERE user_id=$1 AND tour_package_id=$2 AND booking_status='completed') ELSE FALSE END)
 		RETURNING id::text`,
 		user.ID, nullableString(in.TourPackageID), nullableString(in.BookingID), in.Rating,
-		strings.TrimSpace(in.Title), strings.TrimSpace(in.ReviewText), pros, cons).Scan(&reviewID)
+		strings.TrimSpace(in.Title), strings.TrimSpace(in.ReviewText), pros, cons, images).Scan(&reviewID)
 	if err != nil {
 		fail(w, err)
 		return
@@ -251,9 +273,12 @@ func (a *API) getMyReviews(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) updateReview(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
-	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-		write(w, http.StatusServiceUnavailable, configError("Review image upload"))
+	in, files, ok := readReviewPayload(w, r)
+	if !ok {
 		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
 	}
 	id := r.PathValue("id")
 	owner, err := a.reviewOwner(r, id)
@@ -269,22 +294,24 @@ func (a *API) updateReview(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusForbidden, map[string]any{"status": "fail", "message": "You do not have permission to update this review"})
 		return
 	}
-	var in map[string]json.RawMessage
-	if !decodeBody(w, r, &in) {
-		return
-	}
-	if _, hasImages := in["images"]; hasImages {
-		var images []string
-		if json.Unmarshal(in["images"], &images) != nil {
-			write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid images"})
+	if len(files) > 0 {
+		uploaded, ok := uploadReviewImages(w, r, files)
+		if !ok {
 			return
 		}
-		if len(images) > 0 {
-			write(w, http.StatusServiceUnavailable, configError("Review image upload"))
+		var existing []string
+		if err := a.db.QueryRow(r.Context(), `SELECT images FROM reviews WHERE id=$1`, id).Scan(&existing); err != nil {
+			fail(w, err)
 			return
 		}
+		rawImages, err := json.Marshal(append(existing, uploaded...))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		in["images"] = rawImages
 	}
-	allowed := map[string]string{"rating": "rating", "title": "title", "review_text": "review_text", "pros": "pros", "cons": "cons"}
+	allowed := map[string]string{"rating": "rating", "title": "title", "review_text": "review_text", "pros": "pros", "cons": "cons", "images": "images"}
 	sets, args := []string{}, []any{}
 	for field, column := range allowed {
 		raw, exists := in[field]
@@ -307,6 +334,13 @@ func (a *API) updateReview(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			value = tags
+		case "images":
+			var images []string
+			if json.Unmarshal(raw, &images) != nil {
+				write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid images"})
+				return
+			}
+			value = images
 		default:
 			var text string
 			if json.Unmarshal(raw, &text) != nil {
@@ -804,8 +838,12 @@ func (a *API) adminUpdateBookingStatus(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) adminGenerateReport(w http.ResponseWriter, r *http.Request) {
 	from, to := r.URL.Query().Get("dateFrom"), r.URL.Query().Get("dateTo")
-	if r.URL.Query().Get("format") != "" && r.URL.Query().Get("format") != "json" {
-		write(w, http.StatusServiceUnavailable, configError("Excel/PDF report generation"))
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "json"
+	}
+	if !oneOf(format, "json", "excel", "pdf") {
+		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid report format"})
 		return
 	}
 	var data any
@@ -843,6 +881,21 @@ func (a *API) adminGenerateReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if format != "json" {
+		content, contentType, extension, err := renderAdminReport(r.URL.Query().Get("type"), format, data)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		filename := fmt.Sprintf("%s-report-%d.%s", r.URL.Query().Get("type"), time.Now().UnixMilli(), extension)
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write(content); err != nil {
+			log.Printf("write admin report export: %v", err)
+		}
 		return
 	}
 	write(w, http.StatusOK, map[string]any{"status": "success", "data": data})
@@ -1061,8 +1114,14 @@ func (a *API) adminSettingsMedia(w http.ResponseWriter, r *http.Request) {
 	if !a.requireDB(w) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, catalogUploadLimit)
-	if err := r.ParseMultipartForm(catalogUploadLimit); err != nil {
+	resourceType := "image"
+	maxFileSize := boundedInt(os.Getenv("MAX_FILE_SIZE"), 10<<20, 1, 50<<20)
+	if strings.HasSuffix(r.URL.Path, "/video") {
+		resourceType = "video"
+		maxFileSize = 50 << 20
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, int64(maxFileSize+(1<<20)))
+	if err := r.ParseMultipartForm(int64(maxFileSize)); err != nil {
 		write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "Invalid multipart upload"})
 		return
 	}
@@ -1070,14 +1129,27 @@ func (a *API) adminSettingsMedia(w http.ResponseWriter, r *http.Request) {
 		defer r.MultipartForm.RemoveAll()
 	}
 	files := r.MultipartForm.File["media"]
-	if len(files) == 0 {
-		write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "No file uploaded"})
+	if len(files) != 1 {
+		write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "Upload exactly one file"})
 		return
 	}
 	file := files[0]
-	resourceType := "image"
-	if strings.HasSuffix(r.URL.Path, "/video") || strings.HasPrefix(file.Header.Get("Content-Type"), "video/") {
-		resourceType = "video"
+	if file.Size > int64(maxFileSize) {
+		write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "Uploaded file is too large"})
+		return
+	}
+	contentType := file.Header.Get("Content-Type")
+	if resourceType == "video" {
+		if !oneOf(contentType, "video/mp4", "video/webm", "video/quicktime") {
+			write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "Unsupported showcase video type"})
+			return
+		}
+	} else {
+		allowed := strings.Split(envValue("ALLOWED_FILE_TYPES", "image/jpeg,image/png,image/webp,image/svg+xml,image/gif"), ",")
+		if !containsTrimmed(allowed, contentType) {
+			write(w, http.StatusBadRequest, map[string]any{"status": "error", "message": "Unsupported media type"})
+			return
+		}
 	}
 	secureURL, err := uploadCloudinaryResource(r.Context(), file, "nyle-travel/settings", resourceType)
 	if err != nil {
@@ -1105,7 +1177,33 @@ func (a *API) adminSettingsMedia(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) adminSeedSettings(w http.ResponseWriter, r *http.Request) {
-	write(w, http.StatusServiceUnavailable, configError("Default settings"))
+	if !a.requireDB(w) {
+		return
+	}
+	defaults, err := settingsdefaults.ControllerDefaults()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	tx, err := a.db.Begin(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	for _, setting := range defaults {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO app_settings(key,value,updated_at)
+			VALUES($1,$2::jsonb,NOW()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`,
+			setting.Key, string(setting.Value)); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"status": "success", "message": "Default settings restored successfully"})
 }
 
 func (a *API) queryOneOrNoRows(ctx context.Context, query string, args ...any) (map[string]any, error) {
@@ -1152,6 +1250,83 @@ func parseReviewTags(raw json.RawMessage) ([]string, bool) {
 	return out, true
 }
 
+func readReviewPayload(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessage, []*multipart.FileHeader, bool) {
+	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		var fields map[string]json.RawMessage
+		if !decodeBody(w, r, &fields) {
+			return nil, nil, false
+		}
+		return fields, nil, true
+	}
+
+	const maxUploadBody = 50 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
+	if err := r.ParseMultipartForm(reviewUploadLimit); err != nil {
+		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid multipart review body"})
+		return nil, nil, false
+	}
+	files := r.MultipartForm.File["images"]
+	if len(files) > 5 {
+		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "A maximum of 5 review images is allowed"})
+		return nil, nil, false
+	}
+	allowedTypes := strings.Split(envValue("ALLOWED_FILE_TYPES", "image/jpeg,image/png,image/webp,image/svg+xml,image/gif"), ",")
+	allowed := make(map[string]bool, len(allowedTypes))
+	for _, contentType := range allowedTypes {
+		allowed[strings.TrimSpace(contentType)] = true
+	}
+	for _, file := range files {
+		if file.Size > reviewUploadLimit {
+			write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Review images must not exceed 10 MB"})
+			return nil, nil, false
+		}
+		if !allowed[file.Header.Get("Content-Type")] {
+			write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Unsupported review image type"})
+			return nil, nil, false
+		}
+	}
+
+	fields := make(map[string]json.RawMessage)
+	for _, name := range []string{"tour_package_id", "booking_id", "rating", "title", "review_text", "pros", "cons", "images"} {
+		values, exists := r.MultipartForm.Value[name]
+		if !exists || len(values) == 0 {
+			continue
+		}
+		value := strings.TrimSpace(values[len(values)-1])
+		if name == "rating" {
+			fields[name] = json.RawMessage(value)
+		} else if (name == "pros" || name == "cons" || name == "images") && json.Valid([]byte(value)) {
+			fields[name] = json.RawMessage(value)
+		} else {
+			encoded, err := json.Marshal(value)
+			if err != nil {
+				write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Invalid review field"})
+				return nil, nil, false
+			}
+			fields[name] = encoded
+		}
+	}
+	return fields, files, true
+}
+
+func uploadReviewImages(w http.ResponseWriter, r *http.Request, files []*multipart.FileHeader) ([]string, bool) {
+	images := make([]string, 0, len(files))
+	for _, file := range files {
+		secureURL, err := uploadCloudinaryResource(r.Context(), file, "nyle-travel/reviews", "image")
+		if err != nil {
+			log.Printf("review image upload failed: %v", err)
+			status := http.StatusBadGateway
+			if os.Getenv("CLOUDINARY_CLOUD_NAME") == "" || os.Getenv("CLOUDINARY_API_KEY") == "" || os.Getenv("CLOUDINARY_API_SECRET") == "" {
+				status = http.StatusServiceUnavailable
+			}
+			write(w, status, map[string]any{"status": "fail", "message": err.Error()})
+			return nil, false
+		}
+		images = append(images, secureURL)
+	}
+	return images, true
+}
+
 func pageLimit(r *http.Request, defaultLimit, maxLimit int) (int, int, int) {
 	page := boundedInt(r.URL.Query().Get("page"), 1, 1, 1000000)
 	limit := boundedInt(r.URL.Query().Get("limit"), defaultLimit, 1, maxLimit)
@@ -1191,6 +1366,15 @@ func nullableString(value string) any {
 func oneOf(value string, choices ...string) bool {
 	for _, choice := range choices {
 		if value == choice {
+			return true
+		}
+	}
+	return false
+}
+
+func containsTrimmed(values []string, value string) bool {
+	for _, candidate := range values {
+		if strings.TrimSpace(candidate) == value {
 			return true
 		}
 	}

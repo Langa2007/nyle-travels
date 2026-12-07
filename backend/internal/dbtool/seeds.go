@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Langa2007/nyle-travels/backend/internal/settingsdefaults"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -292,23 +293,25 @@ func (a App) seedSettings(ctx context.Context, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	var entries []settingsdefaults.Entry
+	var err error
 	if *source == "" {
-		return errors.New("the JavaScript settings script carries a large hand-authored content bundle; provide a JSON file with [{\"key\":\"...\",\"value\":...}] using --file")
-	}
-	path := *source
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(a.Root, path)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var entries []struct {
-		Key   string          `json:"key"`
-		Value json.RawMessage `json:"value"`
-	}
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return fmt.Errorf("decode settings JSON: %w", err)
+		entries, err = settingsdefaults.CLIDefaults()
+		if err != nil {
+			return fmt.Errorf("load embedded settings defaults: %w", err)
+		}
+	} else {
+		path := *source
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(a.Root, path)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			return fmt.Errorf("decode settings JSON: %w", err)
+		}
 	}
 	pool, err := a.connect(ctx)
 	if err != nil {

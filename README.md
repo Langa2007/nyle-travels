@@ -1,6 +1,6 @@
 # Nyle Travel & Tours — Go + Vue migration
 
-This archive replaces the original Express backend with a Go HTTP API and replaces the public Next.js/React frontend with Vue 3 + Vite. **The `admin-frontend/` directory is preserved from the supplied archive without intentional changes** and remains a Next.js application.
+The Go HTTP API lives in `backend/`; the legacy Express backend remains in the repository during migration and cutover validation. The repository also contains the Vue 3 + Vite frontend and the existing Next.js admin application.
 
 ## Stack
 
@@ -44,26 +44,11 @@ Requirements: Go 1.23+, Node.js 20+, npm, and PostgreSQL with the existing Nyle 
 
    Configure its existing backend URL/environment variables to point at the Go API (`http://localhost:5000`).
 
-## Implemented Go API endpoints
+## Go API coverage
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/health` | API and database health |
-| GET | `/api/tours` | Active tours |
-| GET | `/api/tours/featured` | Featured tours |
-| GET | `/api/tours/{slug}` | Tour details |
-| GET | `/api/destinations` | Active destinations |
-| GET | `/api/destinations/featured` | Featured destinations |
-| GET | `/api/destinations/{slug}` | Destination details |
-| GET | `/api/hotels` | Active hotels |
-| GET | `/api/hotels/featured` | Featured hotels (4+ stars) |
-| GET | `/api/hotels/{slug}` | Hotel details |
-| GET | `/api/settings` | Public settings |
-| GET | `/api/settings/{section}` | One settings section |
-| POST | `/api/contact` or `/api/contacts` | Submit an inquiry |
-| POST | `/api/newsletter/subscribe` | Subscribe an email |
+The Go API now contains the controller and route groups for authentication, tours, destinations, hotels, bookings, payments, travel funds, reviews, reports, contacts, newsletter subscriptions, settings, and administration. Admin catalog operations include itinerary, availability, room-type, media upload, and report-export handlers. The legacy Express `controllers/` and `routes/` directories remain in use by `index.js` and are retained during cutover validation; the Go service entrypoint is `backend/cmd/api`.
 
-The Go service is a migration foundation, not a claim of complete feature parity with the supplied Express application. The original backend included authentication/JWT, admin CRUD, bookings, payments/Stripe, travel funds, reviews, reports, uploads/Cloudinary, email, and Google Maps integrations. Those workflows have **not** been silently stubbed or represented as complete in this first Go port. Admin pages are retained, but admin workflows that depend on those unported endpoints will need their corresponding Go handlers before production use. Do not switch production traffic until these features are ported and tested.
+Go tests cover route registration and selected handler behavior, but a successful build does not verify a live PostgreSQL migration or external provider behavior. Before production cutover, validate the database setup/migration against a disposable database and exercise configured email, payment, Cloudinary, and Maps integrations. Do not point production traffic at the Go API until those environment-specific checks pass.
 
 ## Database
 

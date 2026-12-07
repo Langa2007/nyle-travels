@@ -60,7 +60,8 @@ func (a *API) rateLimit(next http.Handler) http.Handler {
 			write(w, http.StatusTooManyRequests, map[string]any{"status": "error", "message": "Too many requests from this IP, please try again later"})
 			return
 		}
-		if r.URL.Path == "/api/contact" || r.URL.Path == "/api/contacts" {
+		contactPath := strings.TrimRight(r.URL.Path, "/")
+		if contactPath == "/api/contact" || contactPath == "/api/contacts" {
 			contactLimit := envInt("CONTACT_RATE_LIMIT_MAX", 8)
 			if allowed, retry := a.limits.allow("contact:"+clientIP(r), contactLimit, 15*time.Minute, time.Now()); !allowed {
 				w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()))))
