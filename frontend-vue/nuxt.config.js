@@ -1,3 +1,6 @@
+const goApiBase = process.env.NUXT_GO_API_BASE
+  || (process.env.NODE_ENV === 'production' ? 'https://nyle-travels.onrender.com/api' : '')
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-07',
   srcDir: 'app/',
@@ -14,7 +17,7 @@ export default defineNuxtConfig({
     '~/assets/css/components.css',
   ],
   runtimeConfig: {
-    goApiBase: '',
+    goApiBase,
     public: {
       googleClientId: '',
     },

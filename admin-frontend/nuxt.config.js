@@ -1,5 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const goApiBase = process.env.NUXT_GO_API_BASE
+  || (process.env.NODE_ENV === 'production' ? 'https://nyle-travels.onrender.com/api' : '')
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-07',
   devtools: { enabled: false },
@@ -11,7 +14,7 @@ export default defineNuxtConfig({
     plugins: [tailwindcss()],
   },
   runtimeConfig: {
-    goApiBase: '',
+    goApiBase,
     public: {
       apiBase: '/api/proxy',
     },
