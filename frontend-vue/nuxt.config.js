@@ -2,7 +2,17 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-07',
   srcDir: 'app/',
   devtools: { enabled: false },
-  css: ['~/assets/css/main.css', '~/assets/css/components.css'],
+  postcss: {
+    plugins: {
+      tailwindcss: {},
+      autoprefixer: {},
+    },
+  },
+  css: [
+    '~/assets/css/original-globals.css',
+    '~/assets/css/main.css',
+    '~/assets/css/components.css',
+  ],
   runtimeConfig: {
     goApiBase: '',
     public: {
@@ -11,10 +21,10 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'Nyle Travel & Tours',
+      title: 'Nyle Travel & Tours - Luxury African Safaris',
       meta: [
-        { name: 'description', content: 'Thoughtfully curated journeys and unforgettable African experiences.' },
-        { name: 'theme-color', content: '#173b30' },
+        { name: 'description', content: 'Experience the ultimate luxury African safari with Nyle Travel. Exclusive tours, premium accommodations, and personalized service.' },
+        { name: 'theme-color', content: '#0ea5e9' },
       ],
       link: [
         { rel: 'icon', href: '/images/logo.svg', type: 'image/svg+xml' },

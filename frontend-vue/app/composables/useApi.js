@@ -1,7 +1,7 @@
 export function useApi() {
   const requestFetch = useRequestFetch()
-  const token = useCookie<string | null>('token')
-  const refreshToken = useCookie<string | null>('refreshToken')
+  const token = useCookie('token')
+  const refreshToken = useCookie('refreshToken')
 
   return async function api(path, options = {}) {
     const url = `/api/proxy/${path.replace(/^\/+/, '')}`

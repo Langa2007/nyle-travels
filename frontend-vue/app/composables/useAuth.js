@@ -2,8 +2,8 @@ export function useAuth() {
   const api = useApi()
   const user = useState('authenticated-user', () => null)
   const loading = useState('auth-loading', () => true)
-  const token = useCookie<string | null>('token', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 7 })
-  const refreshToken = useCookie<string | null>('refreshToken', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 })
+  const token = useCookie('token', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 7 })
+  const refreshToken = useCookie('refreshToken', { sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 })
 
   async function loadUser() {
     if (!token.value) {
