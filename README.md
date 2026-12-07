@@ -1,27 +1,24 @@
 # Nyle Travel & Tours — Go backend
 
-The Go HTTP API lives in `backend/`; the legacy Express backend remains in the repository during migration and cutover validation. The repository contains a Next.js public frontend (`frontend/`), a Vue 3 + Vite frontend (`frontend-vue/`), and a Next.js admin frontend (`admin-frontend/`).
+The Go HTTP API lives in `backend/`; the former Express backend has been removed. The repository contains a Next.js public frontend (`frontend/`), a Vue 3 + Vite frontend (`frontend-vue/`), and a Next.js admin frontend (`admin-frontend/`).
 
 ## Stack
 
 - Go 1.23+ and PostgreSQL (`pgx/v5`)
 - Next.js public and admin frontends
 - Vue 3, Vue Router, Vite and JavaScript alternative frontend
-- Prisma schema at `prisma/schema.prisma`
 - SQL dump at `database/schema/nyle_dump.sql`
 - Existing public static assets retained under `frontend/public/`
 
 ## Run locally
 
-Requirements: Go 1.23+, Node.js 20+, npm, and PostgreSQL with the existing Nyle Travels schema loaded.
+Requirements: Go 1.23+ and PostgreSQL with the existing Nyle Travels schema loaded. Node.js 20+ and npm are needed only to run the frontend projects.
 
 1. Copy `.env.example` to `.env` and set `DATABASE_URL` to your PostgreSQL connection string.
 2. Start the Go API:
 
    ```bash
-   cd backend
-   go mod tidy
-   go run ./cmd/api
+   cd backend && go run ./cmd/api
    ```
 
    API: `http://localhost:5000`; health: `http://localhost:5000/health`.
@@ -49,13 +46,15 @@ Requirements: Go 1.23+, Node.js 20+, npm, and PostgreSQL with the existing Nyle 
 
 ## Go API coverage
 
-The Go API now contains the controller and route groups for authentication, tours, destinations, hotels, bookings, payments, travel funds, reviews, reports, contacts, newsletter subscriptions, settings, and administration. Admin catalog operations include itinerary, availability, room-type, media upload, and report-export handlers. The legacy Express `controllers/` and `routes/` directories remain in use by `index.js` and are retained during cutover validation; the Go service entrypoint is `backend/cmd/api`.
+The Go API contains the route groups for authentication (including Google ID-token sign-in), tours, destinations, hotels, bookings, payments, travel funds, reviews, reports, contacts, newsletter subscriptions, settings, and administration. Admin catalog operations include itinerary, availability, room-type, media upload, and report-export handlers. It also serves local assets from `/uploads/` (configurable with `UPLOADS_DIR`) and sends HTML and text email variants through Resend.
 
 Go tests cover route registration and selected handler behavior, but a successful build does not verify a live PostgreSQL migration or external provider behavior. Before production cutover, validate the database setup/migration against a disposable database and exercise configured email, payment, Cloudinary, and Maps integrations. Do not point production traffic at the Go API until those environment-specific checks pass.
 
 ## Database
 
-Set `DATABASE_URL` on the Go API service to the Neon PostgreSQL connection string. Catalog/admin requests from both Next.js frontends go through the Go API; the frontends should not point at separate catalog databases. Tour, destination, and hotel records use the Go API's database tables. The admin hotels and destinations catalog editors also save their catalogs as `hotels_catalog` and `destinations_catalog` in `app_settings`, which the public frontend reads through the same API.
+Set `DATABASE_URL` on the Go API service to the Neon PostgreSQL connection string. For compatibility, the Go API also accepts `DATABASE_URL_NEON`, then `DATABASE_URL_LOCAL`, then `DATABASE_URL`, and requires TLS by default. Configure `RESEND_API_KEY` and `EMAIL_FROM` for outbound email. Catalog/admin requests from both Next.js frontends go through the Go API; the frontends should not point at separate catalog databases. Tour, destination, and hotel records use the Go API's database tables. The admin hotels and destinations catalog editors also save their catalogs as `hotels_catalog` and `destinations_catalog` in `app_settings`, which the public frontend reads through the same API.
+
+The Go database CLI provides setup, seed, check, restore, maintenance, admin-create, and sync commands. From the repository root, run `npm run db:tool -- help` to list them; the npm scripts are convenience launchers for Go and have no Node backend dependencies.
 
 ## Deployment
 

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -26,8 +28,10 @@ func New(db *pgxpool.Pool, allowed []string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", a.health)
+	mux.Handle("GET /uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploadDirectory()))))
 	mux.HandleFunc("POST /api/auth/register", a.register)
 	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("POST /api/auth/google", a.googleAuth)
 	mux.HandleFunc("POST /api/auth/refresh-token", a.refreshAuthToken)
 	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password/{token}", a.resetPassword)
@@ -51,6 +55,26 @@ func New(db *pgxpool.Pool, allowed []string) http.Handler {
 	mux.HandleFunc("POST /api/contacts/{$}", a.contact)
 	mux.HandleFunc("/", a.notFound)
 	return a.logRequests(a.recoverPanics(a.securityHeaders(a.cors(a.rateLimit(mux)))))
+}
+
+func uploadDirectory() string {
+	if configured := strings.TrimSpace(os.Getenv("UPLOADS_DIR")); configured != "" {
+		return configured
+	}
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		return "uploads"
+	}
+	candidates := []string{
+		filepath.Join(workingDirectory, "uploads"),
+		filepath.Join(workingDirectory, "..", "uploads"),
+	}
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return candidates[0]
 }
 func (a *API) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -261,7 +285,7 @@ func write(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func decodeBody(w http.ResponseWriter, r *http.Request, destination any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(destination); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 50<<20)).Decode(destination); err != nil {
 		write(w, http.StatusBadRequest, map[string]any{"success": false, "message": "Invalid JSON body"})
 		return false
 	}

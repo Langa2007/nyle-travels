@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,12 @@ func (a *API) subscribeNewsletter(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := a.deliverEmail(r.Context(), nil, in.Email, "Welcome to Nyle Travel", "newsletter-welcome", "Thank you for subscribing to Nyle Travel newsletter updates."); err != nil {
+	frontendURL := strings.TrimRight(envValue("FRONTEND_URL", ""), "/")
+	if err := a.deliverEmail(r.Context(), nil, in.Email, "Welcome to Nyle Travel", "newsletter-welcome",
+		emailTemplateData{
+			WebsiteURL:     frontendURL,
+			UnsubscribeURL: frontendURL + "/unsubscribe?email=" + url.QueryEscape(in.Email),
+		}); err != nil {
 		log.Printf("newsletter welcome email delivery failed: %v", err)
 	}
 	write(w, http.StatusCreated, map[string]any{

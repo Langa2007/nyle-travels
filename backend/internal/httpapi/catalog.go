@@ -124,18 +124,32 @@ func (a *API) listTours(w http.ResponseWriter, r *http.Request) {
 		args = append(args, value)
 		where = append(where, fmt.Sprintf("%s %s $%d", column, operator, len(args)))
 	}
-	add("tp.destination_id", "=", q.Get("destination"))
-	add("tp.difficulty_level", "=", q.Get("difficulty"))
+	destination := q.Get("destination")
+	if destination == "" {
+		destination = q.Get("destination_id")
+	}
+	difficulty := q.Get("difficulty")
+	if difficulty == "" {
+		difficulty = q.Get("difficulty_level")
+	}
+	add("tp.type", "=", q.Get("type"))
+	add("tp.destination_id", "=", destination)
+	add("tp.difficulty_level", "=", difficulty)
 	add("tp.base_price", ">=", q.Get("minPrice"))
 	add("tp.base_price", "<=", q.Get("maxPrice"))
 	add("tp.duration_days", ">=", q.Get("minDuration"))
 	add("tp.duration_days", "<=", q.Get("maxDuration"))
-	featured := q.Get("isFeatured") == "true"
-	args = append(args, featured)
-	where = append(where, fmt.Sprintf("tp.is_featured=$%d", len(args)))
+	if q.Has("isFeatured") || q.Has("is_featured") {
+		featuredValue := q.Get("isFeatured")
+		if q.Has("is_featured") {
+			featuredValue = q.Get("is_featured")
+		}
+		args = append(args, featuredValue == "true")
+		where = append(where, fmt.Sprintf("tp.is_featured=$%d", len(args)))
+	}
 	if search := strings.TrimSpace(q.Get("search")); search != "" {
 		args = append(args, "%"+search+"%")
-		where = append(where, fmt.Sprintf("(tp.name ILIKE $%d OR tp.short_description ILIKE $%d)", len(args), len(args)))
+		where = append(where, fmt.Sprintf("(tp.name ILIKE $%d OR tp.short_description ILIKE $%d OR tp.description ILIKE $%d)", len(args), len(args), len(args)))
 	}
 	whereSQL := strings.Join(where, " AND ")
 	page, limit := pageParam(r, "page", 1, 100000), pageParam(r, "limit", 12, 100)
@@ -143,13 +157,18 @@ func (a *API) listTours(w http.ResponseWriter, r *http.Request) {
 		"created_at": "tp.created_at", "name": "tp.name", "base_price": "tp.base_price",
 		"duration_days": "tp.duration_days", "views_count": "tp.views_count",
 	}
-	sortBy := sortColumns[q.Get("sort")]
+	sortValue := q.Get("sort")
+	sortKey := strings.TrimPrefix(sortValue, "-")
+	sortBy := sortColumns[sortKey]
 	if sortBy == "" {
 		sortBy = sortColumns["created_at"]
 	}
 	order := "DESC"
-	if strings.EqualFold(q.Get("order"), "ASC") {
+	if sortValue != "" && !strings.HasPrefix(sortValue, "-") {
 		order = "ASC"
+	}
+	if explicitOrder := strings.ToUpper(q.Get("order")); explicitOrder == "ASC" || explicitOrder == "DESC" {
+		order = explicitOrder
 	}
 	var total int
 	if err := a.db.QueryRow(r.Context(), "SELECT COUNT(*) FROM tour_packages tp WHERE "+whereSQL, args...).Scan(&total); err != nil {
@@ -227,7 +246,7 @@ func (a *API) getTour(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	availability, err := a.queryMaps(r.Context(), `SELECT * FROM tour_availability
-		WHERE tour_package_id=$1 AND start_date >= CURRENT_DATE AND end_date <= CURRENT_DATE + INTERVAL '6 months'
+		WHERE tour_package_id=$1 AND available_slots>0
 		ORDER BY start_date`, tour["id"])
 	if err != nil {
 		fail(w, err)
@@ -241,9 +260,9 @@ func (a *API) getTour(w http.ResponseWriter, r *http.Request) {
 			COALESCE(AVG(rv.rating),0) AS average_rating,COUNT(DISTINCT rv.id)::int AS review_count
 			FROM tour_packages tp LEFT JOIN destinations d ON d.id=tp.destination_id
 			LEFT JOIN reviews rv ON rv.tour_package_id=tp.id AND rv.status='approved'
-			WHERE tp.destination_id=$1 AND tp.id<>$2 AND tp.is_active=TRUE
-			GROUP BY tp.id,d.id ORDER BY tp.is_featured DESC,tp.views_count DESC LIMIT 4`,
-			destinationID, tour["id"])
+			WHERE tp.destination_id=$1 AND tp.id<>$2 AND tp.is_active=TRUE AND tp.type=$3
+			GROUP BY tp.id,d.id ORDER BY tp.is_featured DESC,tp.views_count DESC LIMIT 3`,
+			destinationID, tour["id"], tour["type"])
 		if err != nil {
 			fail(w, err)
 			return

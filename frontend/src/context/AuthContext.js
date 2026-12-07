@@ -2,7 +2,6 @@
 
 import { createContext, useState, useEffect, useContext, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { signOut } from 'next-auth/react';
 import Cookies from 'js-cookie';
 import { authAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -34,7 +33,6 @@ export const AuthProvider = ({ children }) => {
       } else {
         setUser(null);
         localStorage.removeItem('user');
-        await signOut({ redirect: false });
       }
     } catch (error) {
       console.error('Auth check failed:', error);
@@ -50,7 +48,8 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password, options = {}) => {
     try {
       const response = await authAPI.login({ email, password });
-      const { token, refreshToken, user } = response.data;
+      const { token, refreshToken, data } = response.data;
+      const user = data?.user;
 
       Cookies.set('token', token, { expires: 7 });
       Cookies.set('refreshToken', refreshToken, { expires: 30 });
@@ -64,6 +63,20 @@ export const AuthProvider = ({ children }) => {
       toast.error(error.response?.data?.message || 'Login failed');
       return { success: false, error: error.response?.data?.message };
     }
+  };
+
+  const loginWithGoogle = async (idToken) => {
+    const response = await authAPI.googleLogin(idToken);
+    const { token, refreshToken, data } = response.data;
+    const authenticatedUser = data?.user;
+    if (!token || !refreshToken || !authenticatedUser) {
+      throw new Error('Google sign-in returned an invalid response.');
+    }
+
+    Cookies.set('token', token, { expires: 7 });
+    Cookies.set('refreshToken', refreshToken, { expires: 30 });
+    setUser(authenticatedUser);
+    return authenticatedUser;
   };
 
   const register = async (userData) => {
@@ -108,7 +121,6 @@ export const AuthProvider = ({ children }) => {
       Cookies.remove('token');
       Cookies.remove('refreshToken');
       localStorage.removeItem('user');
-      await signOut({ redirect: false });
       setUser(null);
       setIsLoggingOut(false);
       logoutAttemptsRef.current = 0; // reset counter on success
@@ -146,6 +158,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     isLoggingOut,
     login,
+    loginWithGoogle,
     register,
     logout,
     updateProfile,

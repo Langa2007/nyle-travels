@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -20,6 +22,7 @@ func TestRouterRegistersCatalogAndAuthRoutes(t *testing.T) {
 		{http.MethodGet, "/api/tours/featured", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/hotels/search?query=safari", http.StatusServiceUnavailable},
 		{http.MethodPost, "/api/auth/register", http.StatusServiceUnavailable},
+		{http.MethodPost, "/api/auth/google", http.StatusServiceUnavailable},
 		{http.MethodPost, "/api/tours", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/admin/payments", http.StatusServiceUnavailable},
 		{http.MethodGet, "/api/admin/travel-funds", http.StatusServiceUnavailable},
@@ -40,6 +43,23 @@ func TestRouterRegistersCatalogAndAuthRoutes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStaticUploadsAreServedFromConfiguredDirectory(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "image.jpg"), []byte("image-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("UPLOADS_DIR", directory)
+
+	response := httptest.NewRecorder()
+	New(nil, nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/uploads/image.jpg", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /uploads/image.jpg = %d, want %d", response.Code, http.StatusOK)
+	}
+	if response.Body.String() != "image-content" {
+		t.Fatalf("response body = %q, want uploaded file contents", response.Body.String())
 	}
 }
 

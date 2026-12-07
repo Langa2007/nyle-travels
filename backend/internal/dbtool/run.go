@@ -44,7 +44,7 @@ func Run(ctx context.Context, args []string, stdout, stderr interface {
 		return app.seed(ctx, args[1])
 	case "check":
 		if len(args) < 2 {
-			return errors.New("usage: dbtool check destinations|settings|tables|video|prisma")
+			return errors.New("usage: dbtool check destinations|settings|tables|video|database")
 		}
 		return app.check(ctx, args[1])
 	case "restore":
@@ -77,9 +77,9 @@ Usage:
 
 Commands:
   setup                               Apply scripts/schema.sql, Go runtime parity schema, and indexes
-  migrate [status|init|seed|reset]    Migration helper; default is status
+  migrate [status|init]               Check database status or apply the Go schema setup
   seed [destinations|tours|safaris|settings [--file JSON]]
-  check [destinations|settings|tables|video|prisma]
+  check [destinations|settings|tables|video|database]
   restore [destinations|tables|hotels-schema|hotels-data]
   maintenance [alter-tour-type|settings-table|subscribers-table|tour-packages-table|secure|security-test|fix-images|replace-settings-images]
   admin create [email] [password]
@@ -93,31 +93,11 @@ The tool loads .env from the repository root without overriding exported variabl
 func (a App) migrate(ctx context.Context, command string) error {
 	switch strings.ToLower(command) {
 	case "init":
-		a.printf("Database schema initialization is managed by Prisma migrations. Run `npx prisma migrate dev` to create migrations.\n")
-		return nil
-	case "seed":
-		pool, err := a.connect(ctx)
-		if err != nil {
-			return err
-		}
-		defer pool.Close()
-		var count int64
-		if err := pool.QueryRow(ctx, "SELECT count(*) FROM destinations").Scan(&count); err != nil {
-			return err
-		}
-		if count > 0 {
-			a.printf("Database already contains data. Skipping seed.\n")
-			return nil
-		}
-		a.printf("No destination records exist. No default seed logic is defined by db-migrate.js; run `dbtool seed destinations` or `dbtool seed tours`.\n")
-		return nil
-	case "reset":
-		a.printf("Reset is intentionally not performed. Use `npx prisma migrate reset` to reset the database.\n")
-		return nil
+		return a.setup(ctx)
 	case "status":
 		return a.status(ctx)
 	default:
-		return fmt.Errorf("unknown migration command %q (available: init, seed, reset, status)", command)
+		return fmt.Errorf("unknown migration command %q (available: init, status)", command)
 	}
 }
 
@@ -268,14 +248,14 @@ func (a App) check(ctx context.Context, target string) error {
 			return nil
 		}
 		return writeJSON(a.Out.stdout, values[0])
-	case "prisma":
-		return a.prismaCheck(ctx, pool)
+	case "database":
+		return a.databaseCheck(ctx, pool)
 	default:
 		return fmt.Errorf("unknown check target %q", target)
 	}
 }
 
-func (a App) prismaCheck(ctx context.Context, pool *pgxpool.Pool) error {
+func (a App) databaseCheck(ctx context.Context, pool *pgxpool.Pool) error {
 	a.printf("Checking database tables:\n")
 	for _, entry := range []struct {
 		table string

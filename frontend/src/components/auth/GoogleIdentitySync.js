@@ -1,28 +1,12 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { getSession, signIn, useSession } from 'next-auth/react';
-import Cookies from 'js-cookie';
 import toast from 'react-hot-toast';
-import { createAuthTrace, reportAuthDiagnostic } from '@/lib/authDiagnostics';
+import { useAuth } from '@/context/AuthContext';
 
 const GOOGLE_CLIENT_ID =
   process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
   '766373716111-naoh8vma3on54nnhtlolhr2orae6q14v.apps.googleusercontent.com';
-
-async function waitForSession() {
-  for (let attempt = 0; attempt < 15; attempt += 1) {
-    const session = await getSession();
-
-    if (session?.user) {
-      return session;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
-  }
-
-  return null;
-}
 
 export default function GoogleIdentitySync({
   text = 'continue_with',
@@ -31,74 +15,40 @@ export default function GoogleIdentitySync({
   onError,
   className = '',
 }) {
-  const { status } = useSession();
+  const { loginWithGoogle } = useAuth();
   const buttonRef = useRef(null);
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
+  const loginWithGoogleRef = useRef(loginWithGoogle);
 
   useEffect(() => {
     onSuccessRef.current = onSuccess;
     onErrorRef.current = onError;
-  }, [onError, onSuccess]);
+    loginWithGoogleRef.current = loginWithGoogle;
+  }, [loginWithGoogle, onError, onSuccess]);
 
   useEffect(() => {
-    if (
-      status === 'authenticated' ||
-      typeof window === 'undefined' ||
-      !window.google ||
-      !buttonRef.current
-    ) {
-      return;
-    }
+    if (typeof window === 'undefined' || !buttonRef.current) return;
+
+    let disposed = false;
+    let retryTimer;
+    let attempts = 0;
 
     const handleCredentialResponse = async (response) => {
-      const trace = createAuthTrace(`google-button-${context}`);
-
-      reportAuthDiagnostic(trace, 'credential_received', {
-        hasCredential: Boolean(response?.credential),
-        credentialLength: response?.credential?.length,
-        selectBy: response?.select_by,
-      });
-
       try {
-        const result = await signIn('google-id-token', {
-          id_token: response.credential,
-          trace_id: trace.traceId,
-          redirect: false,
-        });
-
-        reportAuthDiagnostic(trace, 'nextauth_signin_result', {
-          ok: result?.ok,
-          status: result?.status,
-          error: result?.error,
-          url: result?.url,
-        });
-
-        if (result?.error) {
-          throw new Error(result.error);
+        if (!response?.credential) {
+          throw new Error('Google did not return a sign-in credential.');
         }
-
-        const session = await waitForSession();
-
-        reportAuthDiagnostic(trace, 'session_wait_result', {
-          hasSession: Boolean(session?.user),
-          hasAccessToken: Boolean(session?.accessToken),
-          userEmail: session?.user?.email,
-        });
-        
-        if (session?.accessToken) {
-          Cookies.set('token', session.accessToken, { expires: 7 });
-        }
+        const user = await loginWithGoogleRef.current(response.credential);
 
         if (onSuccessRef.current) {
-          await onSuccessRef.current(session);
+          await onSuccessRef.current(user);
         } else {
           window.location.replace('/');
         }
       } catch (error) {
-        reportAuthDiagnostic(trace, 'google_signin_failed', { error });
         console.error('[Nyle Travel] Google popup sign-in error:', error);
-        const message = error.message || 'Google sign-in failed. Please try again.';
+        const message = error.response?.data?.message || error.message || 'Google sign-in failed. Please try again.';
         if (onErrorRef.current) {
           onErrorRef.current(message);
         } else {
@@ -107,33 +57,53 @@ export default function GoogleIdentitySync({
       }
     };
 
-    buttonRef.current.innerHTML = '';
+    const initializeButton = () => {
+      if (disposed) return;
+      if (!window.google?.accounts?.id) {
+        if (attempts++ < 50) {
+          retryTimer = window.setTimeout(initializeButton, 100);
+        } else {
+          const message = 'Google sign-in is unavailable. Please try again later.';
+          if (onErrorRef.current) {
+            onErrorRef.current(message);
+          } else {
+            toast.error(message);
+          }
+        }
+        return;
+      }
 
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleCredentialResponse,
-      auto_select: false,
-      use_fedcm_for_prompt: false,
-      cancel_on_tap_outside: true,
-      context,
-    });
+      buttonRef.current.innerHTML = '';
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleCredentialResponse,
+        auto_select: false,
+        use_fedcm_for_prompt: false,
+        cancel_on_tap_outside: true,
+        context,
+      });
 
-    window.google.accounts.id.renderButton(buttonRef.current, {
-      type: 'standard',
-      theme: 'outline',
-      size: 'large',
-      text,
-      shape: 'pill',
-      logo_alignment: 'left',
-      width: buttonRef.current.offsetWidth || 320,
-    });
+      window.google.accounts.id.renderButton(buttonRef.current, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text,
+        shape: 'pill',
+        logo_alignment: 'left',
+        width: buttonRef.current.offsetWidth || 320,
+      });
+    };
+
+    initializeButton();
 
     return () => {
+      disposed = true;
+      window.clearTimeout(retryTimer);
       if (buttonRef.current) {
         buttonRef.current.innerHTML = '';
       }
     };
-  }, [context, status, text]);
+  }, [context, text]);
 
   return <div ref={buttonRef} className={className} />;
 }

@@ -4,7 +4,6 @@ import { Inter, Playfair_Display, Montserrat, Cormorant_Garamond } from 'next/fo
 import Script from 'next/script';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
-import { NextAuthProvider } from '@/context/NextAuthContext';
 import { CartProvider } from '@/context/CartContext';
 import { WishlistProvider } from '@/context/WishlistContext';
 import { ThemeProvider } from '@/context/ThemeContext';
@@ -14,7 +13,6 @@ import Footer from '@/components/layout/Footer';
 import Toast from '@/components/ui/Toast';
 import CookieBanner from '@/components/layout/CookieBanner';
 import LoadingBar from '@/components/ui/LoadingBar';
-import SessionSync from '@/components/auth/SessionSync';
 import CookieConsentWrapper from '@/components/auth/CookieConsentWrapper';
 import { Analytics } from '@vercel/analytics/react';
 
@@ -121,32 +119,29 @@ export default function RootLayout({ children }) {
           strategy="afterInteractive"
         />
         <ThemeProvider>
-          <NextAuthProvider>
-            <AuthProvider>
-              <SessionSync />
-              <CartProvider>
-                <WishlistProvider>
-                  <LanguageProvider>
-                    <Suspense fallback={null}>
-                      <LoadingBar />
-                    </Suspense>
-                    <Navbar />
-                    <main className="min-h-screen">
-                      {children}
-                    </main>
-                    <Footer />
-                    <Toast />
-                    <CookieBanner />
-                    {shouldRenderAnalytics && (
-                      <CookieConsentWrapper>
-                        <Analytics />
-                      </CookieConsentWrapper>
-                    )}
-                  </LanguageProvider>
-                </WishlistProvider>
-              </CartProvider>
-            </AuthProvider>
-          </NextAuthProvider>
+          <AuthProvider>
+            <CartProvider>
+              <WishlistProvider>
+                <LanguageProvider>
+                  <Suspense fallback={null}>
+                    <LoadingBar />
+                  </Suspense>
+                  <Navbar />
+                  <main className="min-h-screen">
+                    {children}
+                  </main>
+                  <Footer />
+                  <Toast />
+                  <CookieBanner />
+                  {shouldRenderAnalytics && (
+                    <CookieConsentWrapper>
+                      <Analytics />
+                    </CookieConsentWrapper>
+                  )}
+                </LanguageProvider>
+              </WishlistProvider>
+            </CartProvider>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

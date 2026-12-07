@@ -189,8 +189,17 @@ func (a *API) createBooking(w http.ResponseWriter, r *http.Request) {
 		currencyCode = *currency
 	}
 	if err := a.deliverEmail(r.Context(), &user.ID, user.Email, "Booking Confirmation - Nyle Travel",
-		"booking-confirmation", fmt.Sprintf("Your booking %s for %s has been received. Start date: %s. Total: %.2f %s.",
-			bookingNumber, tourName, startDate.Format("2006-01-02"), total, currencyCode)); err != nil {
+		"booking-confirmation", emailTemplateData{
+			Name:          strings.TrimSpace(user.FirstName + " " + user.LastName),
+			TourName:      tourName,
+			BookingNumber: bookingNumber,
+			StartDate:     startDate.Format("Jan 2, 2006"),
+			Duration:      duration,
+			Guests:        in.Guests,
+			TotalAmount:   fmt.Sprintf("%.2f", total),
+			Currency:      currencyCode,
+			DashboardURL:  strings.TrimRight(envValue("FRONTEND_URL", ""), "/") + "/dashboard/bookings/" + fmt.Sprint(booking["id"]),
+		}); err != nil {
 		log.Printf("booking confirmation email delivery failed for booking %s: %v", bookingNumber, err)
 	}
 	write(w, http.StatusCreated, map[string]any{"status": "success", "data": map[string]any{"booking": booking}})

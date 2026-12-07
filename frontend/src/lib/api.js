@@ -28,9 +28,10 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const authEndpoint = /^\/auth\/(register|login|google|refresh-token)(\/|$)/.test(originalRequest?.url || '');
 
     // Handle token refresh
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest && !authEndpoint && !originalRequest._retry) {
       originalRequest._retry = true;
 
       try {
@@ -63,6 +64,7 @@ api.interceptors.response.use(
 export const authAPI = {
   register: (data) => api.post('/auth/register', data),
   login: (data) => api.post('/auth/login', data),
+  googleLogin: (idToken) => api.post('/auth/google', { id_token: idToken }),
   logout: () => api.post('/auth/logout'),
   refreshToken: (data) => api.post('/auth/refresh-token', data),
   forgotPassword: (data) => api.post('/auth/forgot-password', data),

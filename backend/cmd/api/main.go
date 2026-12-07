@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -22,11 +23,19 @@ func main() {
 	}
 	port := env("PORT", "5000")
 	var db *pgxpool.Pool
-	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+	dsn, err := databaseURL()
+	if err != nil {
+		log.Fatalf("database configuration: %v", err)
+	}
+	if dsn != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		var err error
-		db, err = pgxpool.New(ctx, dsn)
+		config, err := pgxpool.ParseConfig(dsn)
+		if err != nil {
+			log.Fatalf("database configuration: %v", err)
+		}
+		config.ConnConfig.RuntimeParams["search_path"] = "public"
+		db, err = pgxpool.NewWithConfig(ctx, config)
 		if err != nil {
 			log.Fatalf("database configuration: %v", err)
 		}
@@ -75,6 +84,26 @@ func main() {
 			log.Printf("HTTP server stopped with error: %v", err)
 		}
 	}
+}
+
+func databaseURL() (string, error) {
+	for _, key := range []string{"DATABASE_URL_NEON", "DATABASE_URL_LOCAL", "DATABASE_URL"} {
+		value := strings.TrimSpace(os.Getenv(key))
+		if value == "" {
+			continue
+		}
+		parsed, err := url.Parse(value)
+		if err != nil {
+			return "", err
+		}
+		query := parsed.Query()
+		if query.Get("sslmode") == "" {
+			query.Set("sslmode", "require")
+			parsed.RawQuery = query.Encode()
+		}
+		return parsed.String(), nil
+	}
+	return "", nil
 }
 
 func env(k, fallback string) string {

@@ -289,7 +289,8 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	verifyURL := strings.TrimRight(envValue("FRONTEND_URL", ""), "/") + "/verify-email?token=" + verificationToken
-	if err := a.deliverEmail(r.Context(), &user.ID, in.Email, "Verify your Nyle Travel account", "email-verification", "Please verify your email address: "+verifyURL); err != nil {
+	if err := a.deliverEmail(r.Context(), &user.ID, in.Email, "Verify your Nyle Travel account", "email-verification",
+		emailTemplateData{Name: strings.TrimSpace(user.FirstName + " " + user.LastName), VerifyURL: verifyURL}); err != nil {
 		log.Printf("verification email delivery failed for user %s: %v", user.ID, err)
 	}
 	write(w, http.StatusCreated, map[string]any{
@@ -472,7 +473,13 @@ func (a *API) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resetURL := strings.TrimRight(envValue("FRONTEND_URL", ""), "/") + "/reset-password?token=" + resetToken
-	if err = a.deliverEmail(r.Context(), &user.ID, user.Email, "Reset your Nyle Travel password", "password-reset", "Reset your password within one hour: "+resetURL); err != nil {
+	if err = a.deliverEmail(r.Context(), &user.ID, user.Email, "Reset your Nyle Travel password", "password-reset",
+		emailTemplateData{
+			Name:      strings.TrimSpace(user.FirstName + " " + user.LastName),
+			ResetURL:  resetURL,
+			IPAddress: clientIP(r),
+			Timestamp: time.Now().Format(time.RFC1123),
+		}); err != nil {
 		if _, clearErr := a.db.Exec(r.Context(), `UPDATE users SET password_reset_token=NULL,password_reset_expires=NULL WHERE id=$1`, user.ID); clearErr != nil {
 			fail(w, fmt.Errorf("send password reset email: %v; clear reset token: %w", err, clearErr))
 			return

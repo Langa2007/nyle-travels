@@ -739,7 +739,8 @@ func (a *API) adminToggleUserStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Action == "suspend" {
 		userID := r.PathValue("userId")
-		if err = a.deliverEmail(r.Context(), &userID, userString(user, "email"), "Account Suspended - Nyle Travel", "account-suspended", "Your Nyle Travel account has been suspended. Please contact support if you believe this is an error."); err != nil {
+		if err = a.deliverEmail(r.Context(), &userID, userString(user, "email"), "Account Suspended - Nyle Travel",
+			"account-suspended", emailTemplateData{Name: strings.TrimSpace(userString(user, "first_name") + " " + userString(user, "last_name"))}); err != nil {
 			write(w, http.StatusServiceUnavailable, map[string]any{"status": "fail", "message": "Account status was updated, but email notification is unavailable", "error": err.Error()})
 			return
 		}
@@ -822,13 +823,19 @@ func (a *API) adminUpdateBookingStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if notify {
-		var email string
-		if err = a.db.QueryRow(r.Context(), `SELECT email FROM users WHERE id=$1`, booking["user_id"]).Scan(&email); err != nil {
+		var email, firstName, lastName string
+		if err = a.db.QueryRow(r.Context(), `SELECT email,first_name,last_name FROM users WHERE id=$1`, booking["user_id"]).Scan(&email, &firstName, &lastName); err != nil {
 			fail(w, err)
 			return
 		}
 		userID, _ := booking["user_id"].(string)
-		if err = a.deliverEmail(r.Context(), &userID, email, "Booking "+in.Status+" - Nyle Travel", "booking-status", "Your booking status is now "+in.Status+"."); err != nil {
+		if err = a.deliverEmail(r.Context(), &userID, email, "Booking "+in.Status+" - Nyle Travel", "booking-status",
+			emailTemplateData{
+				Name:          strings.TrimSpace(firstName + " " + lastName),
+				BookingNumber: userString(booking, "booking_number"),
+				Status:        in.Status,
+				DashboardURL:  strings.TrimRight(envValue("FRONTEND_URL", ""), "/") + "/dashboard/bookings/" + r.PathValue("bookingId"),
+			}); err != nil {
 			write(w, http.StatusServiceUnavailable, map[string]any{"status": "fail", "message": "Booking status was updated, but email notification is unavailable", "error": err.Error()})
 			return
 		}
@@ -1017,7 +1024,9 @@ func (a *API) adminJourneyEmail(w http.ResponseWriter, r *http.Request, approve 
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	if !approve && len(strings.TrimSpace(in.Reason)) < 10 {
+	in.AdminNote = truncateRunes(cleanContactText(in.AdminNote), 1000)
+	in.Reason = truncateRunes(cleanContactText(in.Reason), 1200)
+	if !approve && len([]rune(in.Reason)) < 10 {
 		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "Please provide a clear reason before sending this email"})
 		return
 	}
@@ -1038,23 +1047,57 @@ func (a *API) adminJourneyEmail(w http.ResponseWriter, r *http.Request, approve 
 		write(w, http.StatusBadRequest, map[string]any{"status": "fail", "message": "This contact is not a custom journey request"})
 		return
 	}
-	subject, body, status := "Your custom journey request has been approved", "Your Nyle Travel custom journey request has been approved.", "approved"
+	brief := parseJourneyBrief(userString(contact, "message"))
+	templateName, subject, status := "custom-journey-approved", "Your Custom Journey Request Has Been Approved", "approved"
 	if !approve {
-		subject, body, status = "Update on your custom journey request", "Your Nyle Travel custom journey request was not approved. Reason: "+strings.TrimSpace(in.Reason), "not_approved"
+		templateName, subject, status = "custom-journey-rejected", "An Update on Your Custom Journey Request", "not_approved"
 	}
-	if note := strings.TrimSpace(in.AdminNote); note != "" {
-		body += "\n\nNote: " + note
+	data := emailTemplateData{
+		Name:        userString(contact, "name"),
+		Destination: brief["Destination"],
+		TravelDate:  brief["Preferred travel date"],
+		AdminNote:   in.AdminNote,
+		Reason:      in.Reason,
 	}
-	if err := a.deliverEmail(r.Context(), nil, userString(contact, "email"), subject, "custom-journey", body); err != nil {
+	if data.TravelDate == "" {
+		data.TravelDate = brief["Date flexibility"]
+	}
+	if data.Destination == "" {
+		data.Destination = "Custom journey"
+	}
+	if data.TravelDate == "" {
+		data.TravelDate = "Flexible"
+	}
+	if err := a.deliverEmail(r.Context(), nil, userString(contact, "email"), subject, templateName, data); err != nil {
 		write(w, http.StatusServiceUnavailable, map[string]any{"status": "fail", "message": "Email service is unavailable", "error": err.Error()})
 		return
 	}
+
 	updated, err := a.queryOneOrNoRows(r.Context(), `UPDATE contacts SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING *`, status, r.PathValue("id"))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	write(w, http.StatusOK, map[string]any{"status": "success", "data": map[string]any{"contact": updated, "email": map[string]any{"sent": true}}})
+}
+
+func parseJourneyBrief(message string) map[string]string {
+	brief := make(map[string]string)
+	for _, line := range strings.Split(message, "\n") {
+		key, value, found := strings.Cut(line, ":")
+		if found && strings.TrimSpace(key) != "" {
+			brief[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+	return brief
+}
+
+func truncateRunes(value string, maxLength int) string {
+	runes := []rune(value)
+	if len(runes) > maxLength {
+		return string(runes[:maxLength])
+	}
+	return value
 }
 
 func (a *API) adminUpdateSettings(w http.ResponseWriter, r *http.Request) {
