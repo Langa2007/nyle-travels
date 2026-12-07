@@ -150,8 +150,11 @@ export default function DestinationsPage() {
         const apiDestinations = apiResult.status === 'fulfilled' ? readApiDestinations(apiResult.value) : [];
         const savedCatalog = settings?.[SETTINGS_KEY];
 
-        if (mounted && ((Array.isArray(savedCatalog) && savedCatalog.length > 0) || apiDestinations.length > 0)) {
-          setDestinations(mergeDestinationCatalog(savedCatalog, apiDestinations));
+        if (mounted && (Array.isArray(savedCatalog) || apiDestinations.length > 0)) {
+          setDestinations(mergeDestinationCatalog(
+            Array.isArray(savedCatalog) ? savedCatalog : apiDestinations,
+            apiDestinations
+          ));
         }
       } finally {
         if (mounted) {

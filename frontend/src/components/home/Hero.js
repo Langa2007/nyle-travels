@@ -9,7 +9,8 @@ import Button from '@/components/ui/Button';
 import DatePicker from '@/components/common/DatePicker';
 import { defaultHeroSlides, normalizeHeroSlides } from '@/data/heroSlides';
 import { fetchSettings } from '@/utils/settings';
-import { destinationsAPI, toursAPI } from '@/lib/api';
+import { toursAPI } from '@/lib/api';
+import { fetchDestinationCatalog } from '@/lib/destinationCatalog';
 import { useRouter } from 'next/navigation';
 import useHotelCatalog from '@/hooks/useHotelCatalog';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -38,26 +39,15 @@ export default function Hero() {
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [settingsData, destinationsData] = await Promise.all([
+        const [settingsData, destinationCatalog] = await Promise.all([
           fetchSettings('hero_sections'),
-          destinationsAPI.getAll()
+          fetchDestinationCatalog(),
         ]);
         console.log('[HERO] Raw settings data:', settingsData);
         const normalized = normalizeHeroSlides(settingsData);
         console.log('[HERO] Normalized slides:', normalized);
         setHeroSlides(normalized);
-        if (destinationsData && destinationsData.data) {
-          const rawData = destinationsData.data;
-          if (rawData.data && Array.isArray(rawData.data.destinations)) {
-            setDestinations(rawData.data.destinations);
-          } else if (rawData.data && Array.isArray(rawData.data)) {
-            setDestinations(rawData.data);
-          } else if (Array.isArray(rawData)) {
-            setDestinations(rawData);
-          } else if (rawData.destinations && Array.isArray(rawData.destinations)) {
-            setDestinations(rawData.destinations);
-          }
-        }
+        setDestinations(destinationCatalog);
 
         try {
           const toursData = await toursAPI.getAll({ limit: 100 });

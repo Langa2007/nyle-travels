@@ -1,4 +1,3 @@
-const DEFAULT_PROXY_TARGET = 'https://nyle-travels.onrender.com/api';
 const HOP_BY_HOP_HEADERS = [
   'connection',
   'content-length',
@@ -18,7 +17,10 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function getProxyTarget() {
-  return (process.env.API_PROXY_TARGET || DEFAULT_PROXY_TARGET).replace(/\/+$/, '');
+  const target =
+    process.env.API_PROXY_TARGET ||
+    (process.env.NODE_ENV === 'development' ? 'http://localhost:5000/api' : '');
+  return target.trim().replace(/\/+$/, '');
 }
 
 function filterHeaders(headers) {

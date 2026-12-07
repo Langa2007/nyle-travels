@@ -3,11 +3,8 @@ import api from './api';
 
 export const adminAPI = {
   // Dashboard
-  getDashboardStats: (timeframe) => {
-    const isDev = typeof window !== 'undefined' && window.location.hostname === 'localhost';
-    const baseUrl = isDev ? 'http://localhost:3000/api' : 'https://nyle-travels-frontend.vercel.app/api';
-    return axios.get(`${baseUrl}/admin/dashboard/stats`, { params: { timeframe } });
-  },
+  getDashboardStats: (timeframe) =>
+    api.get('/admin/dashboard/stats', { params: { timeframe } }),
   
   getAnalytics: () => 
     api.get('/admin/analytics'),
@@ -81,18 +78,14 @@ export const adminAPI = {
   
   uploadMedia: (formData, isVideo = false) => {
     // For media uploads, especially large videos, we bypass the Vercel proxy 
-    // to avoid the 4.5MB request body limit on Vercel Serverless Functions.
-    const directApiUrl = 'https://nyle-travels.onrender.com/api';
-    const isProduction = typeof window !== 'undefined' && window.location.hostname !== 'localhost';
-    
-    const uploadApi = isProduction 
-      ? axios.create({ baseURL: directApiUrl }) 
-      : api;
+    // when NEXT_PUBLIC_API_ORIGIN is configured.
+    const directApiUrl = (process.env.NEXT_PUBLIC_API_ORIGIN || '').replace(/\/+$/, '');
+    const uploadApi = directApiUrl ? axios.create({ baseURL: directApiUrl }) : api;
 
     // Add token to direct upload if needed
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     const headers = { 'Content-Type': 'multipart/form-data' };
-    if (token && isProduction) headers.Authorization = `Bearer ${token}`;
+    if (token && directApiUrl) headers.Authorization = `Bearer ${token}`;
 
     return uploadApi.post(`/admin/settings/${isVideo ? 'video' : 'media'}`, formData, {
       headers

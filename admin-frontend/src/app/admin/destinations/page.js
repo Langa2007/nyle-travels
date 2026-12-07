@@ -129,15 +129,15 @@ export default function AdminDestinationsPage() {
       const response = await adminAPI.getSettings();
       const savedCatalog = response.data?.data?.[SETTINGS_KEY];
 
-      if (Array.isArray(savedCatalog) && savedCatalog.length > 0) {
+      if (Array.isArray(savedCatalog)) {
         setDestinations(savedCatalog.map((destination, index) => normalizeDestination(destination, index)));
       } else {
         setDestinations(seedCatalog);
       }
     } catch (error) {
       console.error('Failed to load destinations catalog:', error);
-      toast.error('Failed to load saved destinations. Showing main-site catalog instead.');
-      setDestinations(seedCatalog);
+      toast.error('Failed to load the saved destinations catalog. Check the API connection.');
+      setDestinations([]);
     } finally {
       setLoading(false);
     }

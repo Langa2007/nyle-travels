@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiFrown, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import useTourCatalog from '@/hooks/useTourCatalog';
-import { destinationsAPI } from '@/lib/api';
+import { fetchDestinationCatalog } from '@/lib/destinationCatalog';
 import TourCard from '@/components/tours/TourCard';
 import TourFilters from '@/components/tours/TourFilters';
 
@@ -27,8 +27,7 @@ export default function TourCatalogPage() {
   useEffect(() => {
     const fetchDestinations = async () => {
       try {
-        const response = await destinationsAPI.getAll();
-        setDestinations(response.data.data.destinations);
+        setDestinations(await fetchDestinationCatalog());
       } catch (err) {
         console.error('Failed to fetch destinations', err);
       }

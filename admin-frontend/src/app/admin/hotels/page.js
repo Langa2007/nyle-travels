@@ -148,7 +148,7 @@ export default function HotelsPage() {
         }
       }
 
-      if (Array.isArray(savedCatalog) && savedCatalog.length > 0) {
+      if (Array.isArray(savedCatalog)) {
         setHotels(savedCatalog.map((hotel, index) => normalizeHotel(hotel, index)));
       } else {
         console.warn('No saved catalog found in DB or empty. Showing seed data.');
@@ -156,8 +156,8 @@ export default function HotelsPage() {
       }
     } catch (error) {
       console.error('Failed to load hotels catalog:', error);
-      toast.error('Failed to load saved hotels. Showing the frontend catalog instead.');
-      setHotels(seedCatalog);
+      toast.error('Failed to load the saved hotel catalog. Check the API connection.');
+      setHotels([]);
     } finally {
       setLoading(false);
     }
