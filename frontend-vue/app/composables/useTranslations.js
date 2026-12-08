@@ -12,7 +12,7 @@ export function useTranslations() {
     const browserLanguage = navigator.language.split('-')[0] || 'en'
     if (['de', 'fr', 'hi', 'it', 'zh'].includes(browserLanguage)) locale.value = browserLanguage
   })
-  function t(path, fallback = path) {
+  function t(path, fallback = path.split('.').at(-1)) {
     const value = path.split('.').reduce((entry, key) => entry?.[key], data.value)
     return typeof value === 'string' ? value : fallback
   }
