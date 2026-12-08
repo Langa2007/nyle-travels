@@ -5,14 +5,18 @@ const props = defineProps({
 })
 const { wishlist, addToWishlist, removeFromWishlist } = useTravelState()
 const isHotel = computed(() => props.type === 'hotels')
+const itemType = computed(() => props.type === 'destinations' ? 'destination' : isHotel.value ? 'hotel' : 'tour')
 
 function href(item) {
-  const section = isHotel.value ? 'hotels' : props.type === 'safaris' ? 'safaris' : 'tours'
+  const section = itemType.value === 'destination' ? 'destinations' : isHotel.value ? 'hotels' : props.type === 'safaris' ? 'safaris' : 'tours'
   return `/${section}/${item.slug || item.id}`
 }
 
 function image(item) {
-  return item.featured_image || item.image || ''
+  const imagePath = item.featured_image || item.image || item.gallery_images?.[0]
+  if (imagePath) return imagePath
+  if (props.type === 'destinations') return '/images/destination-placeholder.svg'
+  return isHotel.value ? '/images/stay-placeholder.svg' : ''
 }
 
 function destination(item) {
@@ -28,14 +32,14 @@ function price(item) {
 }
 
 function isWishlisted(item) {
-  return wishlist.value.some((entry) => entry.id === item.id && entry.type === (isHotel.value ? 'hotel' : 'tour'))
+  return wishlist.value.some((entry) => entry.id === item.id && entry.type === itemType.value)
 }
 
 function toggleWishlist(item) {
   if (isWishlisted(item)) {
-    removeFromWishlist(item.id, isHotel.value ? 'hotel' : 'tour')
+    removeFromWishlist(item.id, itemType.value)
   } else {
-    addToWishlist(item, isHotel.value ? 'hotel' : 'tour')
+    addToWishlist(item, itemType.value)
   }
 }
 </script>
@@ -52,6 +56,8 @@ function toggleWishlist(item) {
           v-if="image(item)"
           :src="image(item)"
           :alt="item.name"
+          loading="lazy"
+          decoding="async"
           class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
         >
         <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />

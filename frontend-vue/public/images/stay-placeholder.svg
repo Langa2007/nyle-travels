@@ -1,0 +1,21 @@
+<svg width="1600" height="900" viewBox="0 0 1600 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1240" cy="210" r="94" fill="#F2D49A"/>
+  <path d="M0 574C253 511 418 553 653 503C890 452 1085 526 1317 470C1433 442 1534 456 1600 473V900H0V574Z" fill="#6C8972"/>
+  <path d="M0 663C247 587 476 645 702 583C940 518 1173 628 1397 551C1484 521 1555 533 1600 547V900H0V663Z" fill="#345A4B"/>
+  <path d="M0 754C265 699 450 746 702 695C1003 634 1176 730 1402 666C1490 641 1554 653 1600 671V900H0V754Z" fill="#203F39"/>
+  <path d="M497 670V470L800 275L1103 470V670H497Z" fill="#E6D7B5"/>
+  <path d="M444 481L800 244L1156 481L1114 526L800 317L486 526L444 481Z" fill="#725746"/>
+  <rect x="735" y="515" width="130" height="155" fill="#604B3D"/>
+  <rect x="565" y="511" width="103" height="89" rx="8" fill="#9BB7B1"/>
+  <rect x="932" y="511" width="103" height="89" rx="8" fill="#9BB7B1"/>
+  <path d="M576 556H657M943 556H1024" stroke="#E8E4D6" stroke-width="9"/>
+  <path d="M616 515V596M983 515V596" stroke="#E8E4D6" stroke-width="9"/>
+  <path d="M380 670H1220" stroke="#D3B991" stroke-width="14" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="sky" x1="800" y1="0" x2="800" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9D2D1"/>
+      <stop offset="1" stop-color="#EEE0C7"/>
+    </linearGradient>
+  </defs>
+</svg>

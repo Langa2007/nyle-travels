@@ -1,4 +1,6 @@
 <script setup>
+import { catalogRows, mergeCatalogImages } from '~/utils/catalog-data'
+
 const api = useApi()
 const { t } = useTranslations()
 const searchQuery = ref('')
@@ -40,6 +42,10 @@ const partners = computed(() => settingArray('partners_section'))
 const whyChooseUs = computed(() => settingArray('why_choose_us_section'))
 const videoSection = computed(() => settingObject('showcase_video_section'))
 const videoUrl = computed(() => videoSection.value.url || '')
+const destinationSections = computed(() => settingArray('destinations_sections'))
+const staySections = computed(() => settingArray('luxury_stays_sections'))
+const destinationCatalog = computed(() => catalogRows(destinations.value, 'destinations'))
+const hotelCatalog = computed(() => catalogRows(hotels.value, 'hotels'))
 
 const stats = [
   { value: '10,000+', label: 'Happy Travelers', icon: 'users', color: 'from-blue-500 to-cyan-500' },
@@ -66,9 +72,33 @@ const tripBenefits = [
   },
 ]
 const tourList = computed(() => Array.isArray(tours.value) ? tours.value : [])
-const destinationList = computed(() => Array.isArray(destinations.value) ? destinations.value.slice(0, 6) : [])
-const hotelList = computed(() => Array.isArray(hotels.value) ? hotels.value : [])
-const socialImages = computed(() => destinationList.value
+const destinationList = computed(() => {
+  const rows = destinationCatalog.value
+  const imageSources = [
+    ...settingArray('destinations_catalog'),
+    ...destinationSections.value,
+  ]
+  return rows.length
+    ? mergeCatalogImages(rows, imageSources)
+    : destinationSections.value
+})
+const hotelList = computed(() => {
+  const rows = hotelCatalog.value
+  const imageSources = [
+    ...settingArray('hotels_catalog'),
+    ...staySections.value,
+  ]
+  return rows.length
+    ? mergeCatalogImages(rows, imageSources)
+    : settingArray('hotels_catalog')
+})
+const homeDestinations = computed(() => destinationSections.value.length
+  ? destinationSections.value
+  : destinationList.value.slice(0, 6))
+const homeStays = computed(() => staySections.value.length
+  ? staySections.value
+  : hotelList.value)
+const socialImages = computed(() => homeDestinations.value
   .filter((destination) => destination.featured_image || destination.image)
   .slice(0, 6))
 const promoImage = computed(() => socialImages.value[0]?.featured_image || socialImages.value[0]?.image || '')
@@ -494,12 +524,12 @@ onBeforeUnmount(() => {
         </div>
         <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           <NuxtLink
-            v-for="destination in destinationList"
+            v-for="destination in homeDestinations"
             :key="destination.id || destination.slug"
             :to="`/destinations#${destination.slug}`"
             class="group relative h-80 overflow-hidden rounded-3xl"
           >
-            <img v-if="destination.featured_image || destination.image" :src="destination.featured_image || destination.image" :alt="destination.name" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
+            <img :src="destination.featured_image || destination.image || '/images/destination-placeholder.svg'" :alt="destination.name" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110">
             <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
             <div class="absolute bottom-0 left-0 right-0 p-6 text-white">
               <div class="mb-2 text-sm">{{ destination.country || 'Kenya' }}</div>
@@ -529,7 +559,7 @@ onBeforeUnmount(() => {
             Hand-picked luxury lodges and camps that redefine comfort in the wild.
           </p>
         </div>
-        <CatalogCards :items="hotelList" type="hotels" />
+        <CatalogCards :items="homeStays" type="hotels" />
       </div>
     </section>
 

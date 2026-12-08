@@ -1,10 +1,17 @@
 <script setup>
+import { catalogRows, mergeCatalogImages } from '~/utils/catalog-data'
+
 const props = defineProps({ title: String, description: String, type: String, endpoint: String })
 const api = useApi()
 useSeoMeta({ title: () => `${props.title} | Nyle Travel`, description: () => props.description || `Explore ${props.title.toLowerCase()} curated by Nyle Travel.` })
 const search = ref('')
 const filters = ref({})
 const key = computed(() => `catalog-${props.endpoint}`)
+const { data: settingsResponse } = await useAsyncData(
+  'catalog-settings',
+  () => api('/settings').then(payloadData).catch(() => null),
+)
+const settings = computed(() => payloadData(settingsResponse.value))
 const { data: response, status, error, refresh } = await useAsyncData(
   key,
   () => api(props.endpoint, { query: { search: search.value || undefined, ...filters.value } }),
@@ -12,11 +19,36 @@ const { data: response, status, error, refresh } = await useAsyncData(
 )
 function searchCatalog() { void refresh() }
 function retryCatalog() { void refresh() }
+const settingsItems = computed(() => {
+  const key = props.type === 'destinations'
+    ? 'destinations_catalog'
+    : props.type === 'hotels'
+      ? 'hotels_catalog'
+      : ''
+  return key ? catalogRows(settings.value, key) : []
+})
+const imageSources = computed(() => [
+  ...settingsItems.value,
+  ...catalogRows(settings.value, props.type === 'destinations' ? 'destinations_sections' : 'luxury_stays_sections'),
+])
 const items = computed(() => {
-  const data = payloadData(response.value)
-  if (Array.isArray(data)) return data
-  for (const key of ['tours', 'hotels', 'destinations']) if (Array.isArray(data?.[key])) return data[key]
-  return []
+  const rows = catalogRows(response.value, props.type)
+  const fallbackRows = settingsItems.value.filter((item) => {
+    const query = search.value.toLowerCase()
+    const matchesSearch = !query || [
+      item.name,
+      item.destination,
+      item.description,
+      item.short_description,
+      item.hotel_type,
+    ].some((value) => String(value || '').toLowerCase().includes(query))
+    const matchesType = !filters.value.type || item.hotel_type === filters.value.type
+    return matchesSearch && matchesType
+  })
+  if (!rows.length) return fallbackRows
+  return props.type === 'destinations' || props.type === 'hotels'
+    ? mergeCatalogImages(rows, imageSources.value)
+    : rows
 })
 const route = useRoute()
 watch(() => route.query, () => { void refresh() })
@@ -32,7 +64,7 @@ watch(() => route.query, () => { void refresh() })
         <button class="button button-dark" type="submit">Search</button>
       </form>
       <p v-if="status === 'pending'" class="loading" role="status">Loading collection…</p>
-      <div v-else-if="error" class="empty-state" role="alert">We could not load this collection. <button class="inline-button" @click="retryCatalog">Try again</button></div>
+      <div v-else-if="error && !items.length" class="empty-state" role="alert">We could not load this collection. <button class="inline-button" @click="retryCatalog">Try again</button></div>
       <CatalogCards v-else :items="items" :type="type" />
     </section>
   </main>
